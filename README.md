@@ -1,36 +1,51 @@
 # g1core
 
-### One layer between your Unitree G1 and everything you build on it.
+### Build your G1 project. Skip the plumbing.
 
-Install one small program on the robot. From then on your browser, your Python code, your ROS 2 nodes and your AI assistant all get the same live data, from any computer you allow.
+The developer layer for the Unitree G1: one small program on the robot, and your code gets clean live data in **Python, ROS 2, HTTP or through an AI assistant**. No SDK on your PC, no DDS setup, no ROS on the robot.
 
-**[Install in 5 minutes](docs/getting-started.md)** · **[API](docs/api.md)** · **[ROS 2](clients/ros2/README.md)** · **[Try it without a robot](docs/development.md#try-it-without-a-robot)**
+```python
+from g1core import Robot
 
-![The g1core page: battery, motors, joints, camera and hands](docs/pictures/page.png)
+robot = Robot("http://<robot's address>:8701")
 
-*The live page, here with the built-in simulation.*
+for msg in robot.subscribe(joints=20, battery=1):
+    print(msg.topic, msg.data)
+```
 
-## Why g1core?
+That is the whole program.
 
-Every G1 project starts with the same work: reach the robot's internal network, set up the SDK, decode its messages, find the right camera, notice when data is old. Then the next colleague does it all again.
-
-g1core does this once, on the robot:
+**[Install in 5 minutes](docs/getting-started.md)** · **[API](docs/api.md)** · **[ROS 2](clients/ros2/README.md)** · **[Develop without a robot](docs/development.md#try-it-without-a-robot)**
 
 ![The G1 sends its data to g1core on the robot; browser, Python, ROS 2, AI assistants and any other language get it from there](docs/pictures/overview.svg)
 
-| You want to | Without g1core | With g1core |
+## The work you no longer do
+
+| You need | The usual way | With g1core |
 |---|---|---|
-| **See how the robot is** | Write a program, or look at raw messages | Open a web page |
-| **Read joints in Python** | SDK, DDS and access to the internal network on every PC | `robot.subscribe(joints=20)` over normal WiFi |
-| **Use ROS 2** | Convert Unitree's own messages yourself | Ready topics such as `JointState`, `Imu` and `BatteryState`. The robot itself needs no ROS |
-| **Get camera pictures** | Find the right device; its number changes with every extra camera | `robot.picture()`. All USB cameras are found by themselves |
-| **Use another hand or gripper** | Another format for every hand | One form for all hands |
-| **Know why it stopped** | Hope that somebody was recording | The flight record was already running |
-| **Share with colleagues** | Give them the robot's password | Give them a link or a personal code. They can look, not move |
+| **Joint data on your PC** | Install the SDK, set up DDS, get into the robot's internal network | `robot.subscribe(joints=20)` over normal WiFi |
+| **ROS 2 topics** | Write a converter for Unitree's own messages | Ready `JointState`, `Imu`, `BatteryState`, `CompressedImage` |
+| **A camera picture** | Find the right device; its number changes with every extra camera | `robot.picture()` |
+| **Another hand or gripper** | New format, new code everywhere | One form for every hand. Write one [small adapter](docs/api.md#hands-and-grippers), and the page, Python and the API know it |
+| **To know if a value is old** | Find out after the bug | `msg.fresh` and `msg.age_ms` on every message. Unknown is `null`, never zero |
+| **To find out why it failed** | Hope that somebody was recording | The flight record was already running |
+| **To give a colleague access** | The robot's password | A link or a personal code. They can look, not move |
 
-## What you get
+## Made for developers
 
-**🤖 ROS 2 without ROS on the robot.** Run the [bridge](clients/ros2/README.md) on your PC and get standard messages, ready for RViz, rosbag and your own nodes:
+**🐍 Python.** On any computer, one dependency, with type hints:
+
+```bash
+pip install "git+https://github.com/haseeb-engr/g1core#subdirectory=clients/python"
+```
+
+```python
+open("now.jpg", "wb").write(robot.picture().jpeg)   # one camera picture
+for p in robot.pictures(fps=10):                    # or a stream, for your vision model
+    process(p.jpeg)
+```
+
+**🤖 ROS 2.** Start the [bridge](clients/ros2/README.md) on your PC and use standard messages with RViz, rosbag and your own nodes:
 
 ```
 /robo/joint_states                    sensor_msgs/JointState         20 Hz
@@ -42,40 +57,42 @@ g1core does this once, on the robot:
 
 Every robot has its own name in front, so several robots do not mix.
 
-**🐍 Python in a few lines.** On any computer, without the Unitree SDK:
+**🌐 Any other language.** Plain HTTP and WebSocket with JSON:
 
 ```bash
-pip install "git+https://github.com/haseeb-engr/g1core#subdirectory=clients/python"
+curl "http://<robot's address>:8701/v1/topics/battery"     # the latest value
+curl "http://<robot's address>:8701/v1/topics"             # all topics with their JSON schema
 ```
 
-```python
-from g1core import Robot
+**🧠 AI assistants.** Connect Claude Code with one line, then ask "Is the robot OK? What is in front of it?" The assistant can read and look, nothing else.
 
-robot = Robot("http://<robot's address>:8701")
-open("now.jpg", "wb").write(robot.picture().jpeg)      # the head camera
-
-for msg in robot.subscribe(joints=20, battery=1):      # live data
-    if msg.fresh:                                      # never mistake old data for new
-        print(msg.topic, msg.data)
+```bash
+claude mcp add --transport http robo "http://<robot's address>:8701/mcp"
 ```
 
-**🧠 Let an AI look at your robot.** The built-in [MCP server](docs/api.md#ai-assistants-mcp) lets an assistant such as Claude read the status and look through the camera. Ask "Is the robot OK? What is in front of it?" It can only look.
+**💻 No robot on your desk? Keep working.** The built-in simulation has the same API. Give it a problem to test your error handling, or play back what a real robot did:
 
-**📷 All cameras.** The head camera and every other USB camera with normal colour pictures, for example on the wrist. They are found by themselves; you just choose one.
+```bash
+cargo run --release -- --fault hot-motor
+cargo run --release -- --replay flight-record.mcap
+```
 
-**✋ Any hand.** Dex3 and two-motor hands (Dex2/5) are recognised. Everything else joins with a [small adapter](docs/api.md#hands-and-grippers).
+**🧩 Open.** Apache-2.0: use it in research and in products, change it, build on it.
 
-**🔥 Alerts before it gets expensive.** Hot motors, hot hands, low battery, data that stops coming.
+## And a page for everybody else
 
-![An alert about a hot knee motor](docs/pictures/alert.png)
+The same data without any code: battery, 29 joints, cameras, hands, alerts and recordings.
 
-**⏺️ A flight recorder.** Joints, sensors, battery and alerts are recorded all the time as standard MCAP files for Foxglove. The oldest are deleted by themselves.
+![The g1core page: battery, motors, joints, camera and hands](docs/pictures/page.png)
 
-**🔒 Safe to leave running.** g1core has no function that moves the robot. You decide who may look: everybody in the network, only people with a personal code (encrypted), or nobody. No account and no cloud.
+*Here with the built-in simulation.*
 
-**⬆️ Always up to date.** Signed updates with one click, or automatic if you want. A version that does not run is taken back by itself.
-
-**🪶 Small.** On our robots it uses less than a tenth of one processor core and under 50 MB of memory.
+- **Alerts** for hot motors, hot hands, low battery and data that stops coming
+- **All cameras:** the head camera and every other USB camera with normal colour pictures, found by themselves
+- **Flight recorder:** joints, sensors, battery and alerts, always on, as standard MCAP files for Foxglove
+- **You decide who may look:** everybody in the network, only people with a personal code (encrypted), or nobody. No account, no cloud
+- **Signed updates** with one click, or automatic. A version that does not run is taken back by itself
+- **Small:** on our robots less than a tenth of one processor core and under 50 MB of memory
 
 ## Install
 
@@ -94,7 +111,7 @@ It asks a few questions and shows you what to open. No administrator rights are 
 
 ## Is it right for you?
 
-**Yes, if** you do research, teaching or demonstrations with a G1 EDU and want to start with your idea instead of the plumbing.
+**Yes, if** you build something with a G1 EDU, such as perception, data analysis, monitoring, teaching or a demonstration, and want to start with your idea.
 
 **Not for** moving the robot or for fast control loops: g1core gives joint data 20 times per second and only reads. Use the Unitree SDK for control. Both run side by side.
 
@@ -109,6 +126,10 @@ It asks a few questions and shows you what to open. No administrator rights are 
 | Not supported | G1 without the development computer (PC2) |
 
 This is an early version. The API may still change before 1.0. Please report problems under [Issues](https://github.com/haseeb-engr/g1core/issues).
+
+## Contribute
+
+An adapter for your hand, a fix or an idea is welcome: open an [issue](https://github.com/haseeb-engr/g1core/issues) or a pull request. [Development](docs/development.md) shows how to build and test.
 
 ## Documentation
 
