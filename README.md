@@ -16,15 +16,7 @@ Every G1 project starts with the same work: reach the robot's internal network, 
 
 g1core does this once, on the robot:
 
-```mermaid
-flowchart LR
-  R["Unitree G1<br/>joints · sensors · battery<br/>hands · cameras"] --> G(["<b>g1core</b><br/>on the robot"])
-  G --> W["Browser<br/>live page, alerts"]
-  G --> P["Python<br/>a few lines"]
-  G --> O["ROS 2<br/>standard topics"]
-  G --> A["AI assistants<br/>MCP"]
-  G --> H["Any language<br/>HTTP, WebSocket"]
-```
+![The G1 sends its data to g1core on the robot; browser, Python, ROS 2, AI assistants and any other language get it from there](docs/pictures/overview.svg)
 
 | You want to | Without g1core | With g1core |
 |---|---|---|
@@ -69,7 +61,7 @@ for msg in robot.subscribe(joints=20, battery=1):      # live data
 
 **🧠 Let an AI look at your robot.** The built-in [MCP server](docs/api.md#ai-assistants-mcp) lets an assistant such as Claude read the status and look through the camera. Ask "Is the robot OK? What is in front of it?" It can only look.
 
-**📷 All cameras.** The head camera and every other USB camera with normal colour pictures, for example on the wrist. Plug it in, choose it, done.
+**📷 All cameras.** The head camera and every other USB camera with normal colour pictures, for example on the wrist. They are found by themselves; you just choose one.
 
 **✋ Any hand.** Dex3 and two-motor hands (Dex2/5) are recognised. Everything else joins with a [small adapter](docs/api.md#hands-and-grippers).
 
@@ -112,7 +104,7 @@ It asks a few questions and shows you what to open. No administrator rights are 
 |---|---|
 | Robots | Three G1 EDU with 29 joints, Unitree packages 1.5.3 and 1.5.8 |
 | Hands | Two-motor hands on two robots. Dex3: not yet on a real robot |
-| Cameras | Head camera (RealSense D435i) and one extra USB camera |
+| Cameras | Head camera (RealSense D435i) and one extra USB camera. Plugging in while g1core runs: not yet |
 | ROS 2 | Humble. Foxy: cameras not tested |
 | Not supported | G1 without the development computer (PC2) |
 
