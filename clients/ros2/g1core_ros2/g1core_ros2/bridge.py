@@ -30,6 +30,7 @@ LEVELS = {
     "critical": DiagnosticStatus.ERROR,
 }
 RETRY_S = 2.0
+MAX_PICTURE_AGE_MS = 1000
 
 
 def ros_name(name):
@@ -161,6 +162,8 @@ class Bridge(Node):
                 continue
             try:
                 for p in Robot(self.address).pictures(fps=self.fps, camera=camera):
+                    if p.age_ms > MAX_PICTURE_AGE_MS:
+                        continue  # held up on the way
                     m = CompressedImage()
                     age = Duration(nanoseconds=int(p.age_ms * 1e6))
                     m.header.stamp = (self.get_clock().now() - age).to_msg()

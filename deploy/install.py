@@ -241,7 +241,12 @@ def install(source):
     print("It is not a safety device: keep the emergency stop at hand.")
     release = verify(load(source, "release.json", 100000), load(source, "release.json.sig", 10000))
     print("\nVersion {}, signature valid.".format(release["version"]))
-    have = get("/v1/info").get("version")
+    # It may be stopped just now, so ask the file, too.
+    try:
+        written = json.loads((HOME / "installed.json").read_text()).get("version")
+    except (OSError, ValueError):
+        written = None
+    have = max((v for v in (get("/v1/info").get("version"), written) if v), key=number, default=None)
     if have and number(have) > number(release["version"]):
         raise Stop("Version {} is installed already and is newer.".format(have))
     again = (HOME / "g1core.toml").exists()

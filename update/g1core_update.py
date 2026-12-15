@@ -91,7 +91,11 @@ def write(path, data, mode=0o644):
 
 
 def restart():
-    subprocess.run(RESTART, check=False, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Whether it worked shows `healthy`, so that a failure here leads to the way back, too."""
+    try:
+        subprocess.run(RESTART, check=False, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        print("restart:", e)
 
 
 def healthy(version, need_live):
@@ -107,14 +111,26 @@ def healthy(version, need_live):
 
 def selftest_ok():
     """The next update needs a working updater, so a broken one must not stay."""
-    r = subprocess.run([sys.executable, str(HOME / "g1core_update.py"), "selftest"], check=False,
-                       timeout=20, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        r = subprocess.run([sys.executable, str(HOME / "g1core_update.py"), "selftest"], check=False,
+                           timeout=20, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
     return r.stdout.strip() == b"ok"
+
+
+def complete(job):
+    """False if a power cut or a full disk left only some of the new files."""
+    try:
+        return all(hashlib.sha256((HOME / n).read_bytes()).hexdigest() == s for n, s in job.get("sums", {}).items())
+    except OSError:
+        return False
 
 
 def finish(job):
     """Keeps the new version if it works, otherwise puts the previous one back."""
-    if healthy(job["version"], job["need_live"]) and selftest_ok():
+    if complete(job) and healthy(job["version"], job["need_live"]) and selftest_ok():
+        write(HOME / "installed.json", json.dumps({"version": job["version"]}).encode())
         PENDING.unlink()
         return
     for name in job["files"]:
@@ -218,17 +234,19 @@ def install():
         raise Refused("The installed version is unknown.")
     if number(version) <= number(before):
         raise Refused("Version {} is not newer than {}.".format(version, before))
-    job = {"version": version, "before": before, "need_live": live(), "files": sorted(files),
+    job = {"version": version, "before": before, "need_live": live(), "files": sorted(files), "sums": sums,
            "had": [n for n in sorted(files) if (HOME / n).exists()]}
     OLD.mkdir(exist_ok=True)
     for name in job["had"]:
         write(OLD / name, (HOME / name).read_bytes(), 0o755)
     write(PENDING, json.dumps(job).encode())
-    for name in job["files"]:
-        write(HOME / name, files[name], 0o755)
-    restart()
+    try:
+        for name in job["files"]:
+            write(HOME / name, files[name], 0o755)
+        restart()
+    except OSError as e:
+        print("not all files could be written:", e)
     finish(job)
-    write(HOME / "installed.json", json.dumps({"version": version}).encode())
     report(state="done", message="Version {} is installed.".format(version), available=None)
 
 

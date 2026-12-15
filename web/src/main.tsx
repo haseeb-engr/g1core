@@ -136,14 +136,16 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
     return () => { gone = true; view.current?.dispose(); view.current = null; };
   }, [any]);
   const motors = get("motors"), imu = get("imu"), health = get("health");
-  const t = motors?.data.temperature_c ?? [];
+  // Old temperatures must not colour the robot, and an old tilt makes the whole pose old.
+  const t = motors?.fresh ? motors.data.temperature_c : [];
+  const pose = joints?.fresh && imu && !imu.fresh ? imu : joints;
   let hot = -1;
   t.forEach((v, i) => { if (v != null && (hot < 0 || v > (t[hot] ?? -Infinity))) hot = i; });
   const i = chosen ?? hot, name = names[i];
   useEffect(() => {
     const known = (a: (number | null)[] | undefined) => new Map(names.flatMap((n, k) => (a?.[k] == null ? [] : [[n, a[k]] as const])));
     view.current?.update({
-      angle: known(joints?.data.q), temperature: known(motors?.data.temperature_c), roll: imu?.data.rpy[0] ?? 0, pitch: imu?.data.rpy[1] ?? 0,
+      angle: known(joints?.data.q), temperature: known(motors?.fresh ? motors.data.temperature_c : undefined), roll: imu?.data.rpy[0] ?? 0, pitch: imu?.data.rpy[1] ?? 0,
       chosen: name ?? null, dark,
     });
   });
@@ -151,7 +153,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
   const level = health?.fresh ? health.data.alerts.find((a) => a.id === `motor_hot/${name}`)?.level : undefined;
   const [low, high] = limit?.range ?? [];
   return (
-    <Card title="Live robot" live={joints} size="s7" aside={state === "ready" && <button className="theme" onClick={() => view.current?.front()}>Reset view</button>}>
+    <Card title="Live robot" live={pose} size="s7" aside={state === "ready" && <button className="theme" onClick={() => view.current?.front()}>Reset view</button>}>
       <div className="twin">
         <div className="scene" ref={box}>
           {state === "loading" && <p className="muted">Loading the robot…</p>}
@@ -179,6 +181,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
               {limit && <><dt className="muted">Motor limit</dt><dd className="muted">{limit.torque} Nm</dd></>}
             </dl>
           )}
+          {!motors?.fresh && <p><Badge level="unknown" text="Temperatures not known" /></p>}
           <div className="scale" aria-hidden><i /><span>45</span><span>70 °C</span></div>
         </div>
       </div>

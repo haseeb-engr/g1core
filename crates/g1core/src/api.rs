@@ -548,6 +548,7 @@ async fn picture(
                 ("x-seq", p.seq.to_string()),
                 ("x-time-ns", p.t_ns.to_string()),
                 ("x-age-ms", p.at.elapsed().as_millis().to_string()),
+                ("x-sent-ms", app.store.now_ms().to_string()),
             ],
             p.jpeg.clone(),
         )
@@ -597,6 +598,7 @@ async fn pictures(
         Err(e) => return camera_failed(&e),
     };
     let (tx, mut rx) = mpsc::channel::<Bytes>(1);
+    let store = app.store.clone();
     tokio::spawn(async move {
         let _place = place;
         let send = async {
@@ -607,8 +609,8 @@ async fn pictures(
             loop {
                 due = (due + period).max(tokio::time::Instant::now());
                 let mut part = format!(
-                    "{begin}Content-Type: image/jpeg\r\nContent-Length: {}\r\nX-Seq: {}\r\nX-Time-Ns: {}\r\nX-Age-Ms: {}\r\n\r\n",
-                    p.jpeg.len(), p.seq, p.t_ns, p.at.elapsed().as_millis()
+                    "{begin}Content-Type: image/jpeg\r\nContent-Length: {}\r\nX-Seq: {}\r\nX-Time-Ns: {}\r\nX-Age-Ms: {}\r\nX-Sent-Ms: {}\r\n\r\n",
+                    p.jpeg.len(), p.seq, p.t_ns, p.at.elapsed().as_millis(), store.now_ms()
                 )
                 .into_bytes();
                 part.extend_from_slice(&p.jpeg);

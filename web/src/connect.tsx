@@ -74,7 +74,8 @@ export function Connect({ info, topics }: { info: Info; topics: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   // On the encrypted page programs need a key; they then use the robot's name in place of the address.
   const locked = location.protocol === "https:";
-  const address = locked ? `"${info.name.replace(/[^\w .-]/g, "")}"` : location.origin;
+  const python = JSON.stringify(locked ? info.name : location.origin);
+  const address = locked ? `'${info.name.replaceAll("'", `'\\''`)}'` : location.origin;
   const keys = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -87,12 +88,12 @@ export function Connect({ info, topics }: { info: Info; topics: ReactNode }) {
         {TABS.map((t, i) => <button key={t} role="tab" id={`tab${i}`} aria-controls="way" aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} onClick={() => setTab(i)}>{t}</button>)}
       </div>
       <div role="tabpanel" id="way" aria-labelledby={`tab${tab}`}>
-        {locked && <p>This robot's encrypted door needs a key on your computer first: <a href={`${REPO}/blob/main/docs/api.md`} target="_blank" rel="noreferrer">how to pair it</a>.</p>}
+        {locked && <p>This robot's encrypted door needs a key on your computer first: <a href={`${REPO}/blob/main/docs/api.md`} target="_blank" rel="noreferrer">how to pair it</a>. If pairing printed another name than “{info.name}”, use that one in the commands.</p>}
         {tab === 0 && (
           <div className="codes">
             <Code title="1. Install once, on your computer" text={INSTALL} />
-            <Code title="2. Print the left knee and the battery, live" text={`from g1core import Robot\n\nrobot = Robot(${locked ? address : `"${address}"`})\nfor msg in robot.subscribe(joints=5, battery=1):\n    if not msg.fresh:\n        print(msg.topic, "is old")\n    elif msg.topic == "joints":\n        print("left knee", msg.data["q"][3], "rad")\n    else:\n        print("battery", msg.data["charge_pct"], "%")`} />
-            {info.camera === "yes" && <Code title="One camera picture" text={`from g1core import Robot\n\nrobot = Robot(${locked ? address : `"${address}"`})\nopen("now.jpg", "wb").write(robot.picture().jpeg)`} />}
+            <Code title="2. Print the left knee and the battery, live" text={`from g1core import Robot\n\nrobot = Robot(${python})\nfor msg in robot.subscribe(joints=5, battery=1):\n    if not msg.fresh:\n        print(msg.topic, "is old")\n    elif msg.topic == "joints":\n        print("left knee", msg.data["q"][3], "rad")\n    else:\n        print("battery", msg.data["charge_pct"], "%")`} />
+            {info.camera === "yes" && <Code title="One camera picture" text={`from g1core import Robot\n\nrobot = Robot(${python})\nopen("now.jpg", "wb").write(robot.picture().jpeg)`} />}
           </div>
         )}
         {tab === 1 && <Ros info={info} address={address} />}

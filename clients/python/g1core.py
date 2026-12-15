@@ -67,7 +67,7 @@ class Picture(NamedTuple):
     seq: int
     #: Robot clock when the picture was fetched, in ns since 1970.
     t_ns: int
-    #: Age when the robot sent it, without the way to you.
+    #: Age when you received it. Before g1core 0.5.3 on the robot: without the way to you.
     age_ms: float
 
 
@@ -211,13 +211,16 @@ class Robot:
 
     def get(self, topic: str) -> Message:
         """The latest value of one topic."""
+        self._load_limits()  # first, because this takes time, too
         start = time.monotonic()
         m = self._get("/v1/topics/" + topic)
         return self._message(m, (time.monotonic() - start) * 1e3)
 
-    def _message(self, m: Dict[str, Any], delay_ms: float) -> Message:
+    def _load_limits(self) -> None:
         if not self._limits:
             self._limits = {t["name"]: t["stale_after_ms"] for t in self.topics()}
+
+    def _message(self, m: Dict[str, Any], delay_ms: float) -> Message:
         age = None if m["age_ms"] is None else m["age_ms"] + max(0.0, delay_ms)
         fresh = age is not None and age <= self._limits[m["topic"]]
         return Message(m["topic"], m["seq"], m["t_ns"], age, fresh, m["data"])
@@ -248,9 +251,10 @@ class Robot:
 
     def picture(self, camera: str = "head") -> Picture:
         """The current picture of a camera; ``cameras()`` lists them."""
+        offset = self._offset_ms()
         c, r = self._open("/v1/camera.jpg" + ("" if camera == "head" else "?" + urlencode({"camera": camera})))
         try:
-            return _picture(r.read(), r.headers)
+            return _picture(r.read(), r.headers, offset)
         finally:
             c.close()
 
@@ -263,6 +267,7 @@ class Robot:
         wish: Dict[str, Any] = {"fps": fps}
         if camera != "head":
             wish["camera"] = camera
+        offset, measured = self._offset_ms(), time.monotonic()
         c, r = self._open("/v1/camera.mjpeg?" + urlencode(wish))
         try:
             while True:
@@ -280,7 +285,9 @@ class Robot:
                 data = r.read(size)
                 if len(data) != size:
                     raise ConnectionError("the camera stream ended")
-                yield _picture(data, head)
+                yield _picture(data, head, offset)
+                if time.monotonic() - measured > 60:
+                    offset, measured = self._offset_ms(), time.monotonic()
         finally:
             c.close()
 
@@ -306,6 +313,7 @@ class Robot:
         state = threading.Condition()
         latest: Dict[str, Dict[str, Any]] = {}
         end: List[Exception] = []
+        self._load_limits()
         offset = [self._offset_ms()]
 
         # A thread empties the connection all the time. Otherwise a slow
@@ -352,8 +360,11 @@ class Robot:
                 _open.discard(ws)
 
 
-def _picture(data: bytes, head: Any) -> Picture:
-    return Picture(data, int(head["X-Seq"]), int(head["X-Time-Ns"]), float(head["X-Age-Ms"]))
+def _picture(data: bytes, head: Any, offset_ms: float) -> Picture:
+    age = float(head["X-Age-Ms"])
+    if "X-Sent-Ms" in head:
+        age += max(0.0, time.monotonic() * 1e3 - float(head["X-Sent-Ms"]) - offset_ms)
+    return Picture(data, int(head["X-Seq"]), int(head["X-Time-Ns"]), age)
 
 
 def _main(args: List[str]) -> int:

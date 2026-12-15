@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Author: Muhammad Haseeb <muhammad.haseeb@iosb-ina.fraunhofer.de>
 """Runs releases and updater on one computer with a stand-in for g1core."""
-import functools, http.server, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
+import functools, hashlib, http.server, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
 import urllib.request
 from pathlib import Path
 
@@ -125,6 +125,28 @@ class Updates(unittest.TestCase):
         subprocess.run([str(self.t / "restart")])
         self.assertIn("Version 0.1.0 is back", self.robot("check")["message"])
         self.assertEqual(self.version(), "0.1.0")
+
+    def test_a_half_written_release_is_taken_back(self):
+        # The new program already runs and looks healthy, but another file is still the old one.
+        (self.home / "previous").mkdir(); self.build("0.1.0", "good", self.home / "previous")
+        old = (self.home / "g1ctl").read_bytes(); self.build("0.1.1", "good", self.home)
+        sums = {n: hashlib.sha256((self.home / n).read_bytes()).hexdigest() for n in ("g1core", "g1ctl")}
+        (self.home / "g1ctl").write_bytes(old)
+        (self.home / "update-pending.json").write_text(json.dumps({"version": "0.1.1", "before": "0.1.0", "need_live": True, "files": ["g1core", "g1ctl"], "had": ["g1core", "g1ctl"], "sums": sums}))
+        subprocess.run([str(self.t / "restart")])
+        self.assertIn("Version 0.1.0 is back", self.robot("check")["message"])
+        self.assertEqual(self.version(), "0.1.0")
+
+    def test_takes_back_when_the_check_or_the_restart_hangs(self):
+        slow = self.t / "slow.py"; slow.write_text("import time; time.sleep(40)")
+        self.release("0.1.1", G1CORE_UPDATER=str(slow))
+        self.robot("check"); self.assertIn("Version 0.1.0 is back", self.robot("install")["message"])
+        self.assertFalse((self.home / "update-pending.json").exists())
+        # A restart command that cannot even start: the old files must still come back.
+        self.release("0.1.2"); (self.t / "restart").chmod(0o644)
+        self.assertEqual(self.robot("install")["state"], "failed")
+        self.assertIn("# version 0.1.0", (self.home / "g1core").read_text())
+        self.assertFalse((self.home / "update-pending.json").exists())
 
     def test_without_internet_nothing_breaks(self):
         self.release("0.1.1"); self.robot("check")

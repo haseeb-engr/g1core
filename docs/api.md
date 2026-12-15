@@ -91,7 +91,7 @@ Within `v1`, fields may be added but never renamed, removed or given a new meani
 | Path | Content |
 |---|---|
 | `/v1/cameras` | All cameras that are plugged in now: `id` and `name`. The first is always the head camera, `head` |
-| `/v1/camera.jpg` | The current picture of the head camera, JPEG. Headers `X-Seq`, `X-Time-Ns`, `X-Age-Ms` |
+| `/v1/camera.jpg` | The current picture of the head camera, JPEG. Headers `X-Seq`, `X-Time-Ns`, `X-Age-Ms` (age when sent) and `X-Sent-Ms` (same clock as `now_ms` in `/v1/info`) |
 | `/v1/camera.mjpeg?fps=5` | Moving picture for browsers and programs, up to 15 per second |
 
 Both give the head camera unless you add `camera=<id>`, for example `/v1/camera.jpg?camera=usb-1-2.1`.

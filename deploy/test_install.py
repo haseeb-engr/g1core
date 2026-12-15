@@ -77,6 +77,12 @@ class Install(unittest.TestCase):
         self.assertFalse((self.t / "g1core/started.wav").exists())
         self.assertFalse(any("g1core-announce" in c for c in self.calls))
 
+    def test_never_goes_back_to_an_older_version(self):
+        self.go(["", "", "", ""]); self.calls.clear()  # now it does not answer
+        (self.t / "g1core/installed.json").write_text('{"version": "0.10.0"}')
+        with self.assertRaisesRegex(it.Stop, "0.10.0 is installed"):
+            self.go([])
+
     def test_refuses_changed_files(self):
         r = self.conf / "release"
         for name in ("release.json", "g1core-extras.tar", "g1core-robot.tar"):
