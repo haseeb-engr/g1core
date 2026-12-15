@@ -78,9 +78,9 @@ cargo run --release -- --replay flight-record.mcap
 
 **🧩 Open.** Apache-2.0: use it in research and in products, change it, build on it.
 
-![A hot knee motor: shown as an alert and in the map of motor temperatures](docs/pictures/alert.png)
+![A hot knee motor: shown as an alert and in red on the live 3D robot](docs/pictures/alert.png)
 
-*A hot knee: you see where it is at once.*
+*The live robot takes the pose of the real one, and hot joints turn red. Here: a knee that is too hot.*
 
 ## Something went wrong? Look at the recording
 
@@ -103,7 +103,7 @@ A new file starts every 10 minutes. Up to 2 GB are kept, roughly the last two da
 
 ## And a page for everybody else
 
-The same data without any code: battery, 29 joints, cameras, hands, alerts and recordings.
+The same data without any code: the robot live in 3D, battery, 29 joints, cameras, hands, alerts and recordings.
 
 ![The g1core page: battery, motors, joints, camera and hands](docs/pictures/page.png)
 

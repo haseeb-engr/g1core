@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Author: Muhammad Haseeb <muhammad.haseeb@iosb-ina.fraunhofer.de>
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { pair, useRobot, type Data, type Get, type Info, type Level, type Live, type Recording } from "./api";
+import type { View } from "./robot3d";
 import "./style.css";
 
 const DEG = 180 / Math.PI;
@@ -86,45 +87,99 @@ const mirror = (p: [number, number][]) => p.map(([x, y]): [number, number] => [2
 const PLACES: [number, number][] = [...LEG, ...mirror(LEG), [100, 168], [100, 152], [100, 136], ...ARM, ...mirror(ARM)];
 const line = (p: [number, number][]) => p.map((q) => q.join(",")).join(" ");
 
-function Body({ get, names }: { get: Get; names: string[] }) {
+/** Stands in where the browser cannot draw in 3D. */
+function Drawing({ names, t, shown, choose }: { names: string[]; t: (number | null)[]; shown: number; choose: (i: number) => void }) {
+  return (
+    <svg viewBox="22 6 156 340" role="img" aria-label="The robot's joints, front view">
+      <g className="shape">
+        <rect x="84" y="14" width="32" height="42" rx="14" />
+        <path d="M74 72h52q10 0 9 10l-7 52q-1 8-9 8H81q-8 0-9-8l-7-52q-1-10 9-10z" />
+        <path d="M80 160h40l8 34H72z" />
+        {[ARM, mirror(ARM), LEG, mirror(LEG)].map((p, i) => <polyline key={i} points={line(p)} />)}
+      </g>
+      {names.map((name, i) => {
+        const p = PLACES[i], v = t[i];
+        const heat = v == null ? 0 : Math.round(Math.min(1, Math.max(0, (v - 45) / 25)) * 100);
+        return p && (
+          <circle key={name} cx={p[0]} cy={p[1]} r={i === shown ? 8 : 6.5} className={i === shown ? "chosen" : undefined}
+            style={{ fill: `color-mix(in oklab, var(--hot) ${heat}%, var(--cool))` }} onClick={() => choose(i)} />
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The live robot: takes the pose of the real one, warm joints turn yellow to red. */
+function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }) {
+  const box = useRef<HTMLDivElement>(null), view = useRef<View | null>(null), order = useRef(names);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [limits, setLimits] = useState<Map<string, { range: number[]; torque: number }>>();
   const [chosen, choose] = useState<number | null>(null);
-  const motors = get("motors"), health = get("health");
+  order.current = names;
+  // Without data the card is empty; the drawing starts with the first pose.
+  const joints = get("joints"), any = joints !== null;
+  useEffect(() => {
+    if (!any) return;
+    let gone = false;
+    setState("loading");
+    void (async () => {
+      try {
+        const m = await import("./robot3d");
+        if (gone || !box.current) return;
+        const v = await m.show(box.current, (joint) => { const i = order.current.indexOf(joint); if (i >= 0) choose(i); });
+        if (gone) { v.dispose(); return; }
+        view.current = v; setLimits(m.LIMITS); setState("ready");
+      } catch { if (!gone) setState("failed"); }
+    })();
+    return () => { gone = true; view.current?.dispose(); view.current = null; };
+  }, [any]);
+  const motors = get("motors"), imu = get("imu"), health = get("health");
   const t = motors?.data.temperature_c ?? [];
   let hot = -1;
   t.forEach((v, i) => { if (v != null && (hot < 0 || v > (t[hot] ?? -Infinity))) hot = i; });
-  const shown = chosen ?? hot;
-  const alert = (i: number) => health?.fresh ? health.data.alerts.find((a) => a.id === `motor_hot/${names[i]}`)?.level : undefined;
+  const i = chosen ?? hot, name = names[i];
+  useEffect(() => {
+    const known = (a: (number | null)[] | undefined) => new Map(names.flatMap((n, k) => (a?.[k] == null ? [] : [[n, a[k]] as const])));
+    view.current?.update({
+      angle: known(joints?.data.q), temperature: known(motors?.data.temperature_c), roll: imu?.data.rpy[0] ?? 0, pitch: imu?.data.rpy[1] ?? 0,
+      chosen: name ?? null, dark,
+    });
+  });
+  const q = joints?.data.q[i], dq = joints?.data.dq[i], tau = joints?.data.tau[i], limit = name ? limits?.get(name) : undefined;
+  const level = health?.fresh ? health.data.alerts.find((a) => a.id === `motor_hot/${name}`)?.level : undefined;
+  const [low, high] = limit?.range ?? [];
   return (
-    <Card title="Motor temperatures" live={motors} size="s4" aside={<span className="muted">front view</span>}>
-      <div className="body">
-        <svg viewBox="22 6 156 340" role="img" aria-label={`Motor temperatures. Hottest: ${(names[hot] ?? "unknown").replaceAll("_", " ")}, ${num(t[hot])} °C`}>
-          <g className="shape">
-            <rect x="84" y="14" width="32" height="42" rx="14" />
-            <path d="M74 72h52q10 0 9 10l-7 52q-1 8-9 8H81q-8 0-9-8l-7-52q-1-10 9-10z" />
-            <path d="M80 160h40l8 34H72z" />
-            {[ARM, mirror(ARM), LEG, mirror(LEG)].map((p, i) => <polyline key={i} points={line(p)} />)}
-          </g>
-          {names.map((name, i) => {
-            const p = PLACES[i], v = t[i];
-            if (!p) return null;
-            const level = alert(i);
-            const heat = v == null ? 0 : Math.round(Math.min(1, Math.max(0, (v - 25) / 45)) * 100);
-            return (
-              <circle key={name} cx={p[0]} cy={p[1]} r={i === shown ? 8 : 6.5} className={i === shown ? "chosen" : undefined}
-                style={{ fill: level ? `var(--${level})` : v == null ? "var(--line)" : `color-mix(in oklab, var(--heat1) ${heat}%, var(--heat0))` }}
-                onMouseEnter={() => choose(i)} onMouseLeave={() => choose(null)}>
-                <title>{`${name.replaceAll("_", " ")}: ${num(v)} °C`}</title>
-              </circle>
-            );
-          })}
-        </svg>
+    <Card title="Live robot" live={joints} size="s7" aside={state === "ready" && <button className="theme" onClick={() => view.current?.front()}>Reset view</button>}>
+      <div className="twin">
+        <div className="scene" ref={box}>
+          {state === "loading" && <p className="muted">Loading the robot…</p>}
+          {state === "failed" && <Drawing names={names} t={t} shown={i} choose={choose} />}
+        </div>
         <div>
-          <p className="muted">{chosen == null ? "Hottest" : "Selected"}</p>
-          <p className="figure">{num(t[shown])}<small>°C</small></p>
-          <p>{(names[shown] ?? "–").replaceAll("_", " ")}</p>
-          <div className="scale" aria-hidden><i /><span>25</span><span>70 °C</span></div>
+          <label className="muted">Joint<select value={chosen ?? ""} onChange={(e) => choose(e.target.value === "" ? null : +e.target.value)}>
+            <option value="">Hottest</option>
+            {GROUPS.map(([title, from, to]) => (
+              <optgroup key={title} label={title}>{names.slice(from, to).map((n, k) => <option key={n} value={from + k}>{n.replaceAll("_", " ")}</option>)}</optgroup>
+            ))}
+          </select></label>
+          <p className="joint">{(name ?? "–").replaceAll("_", " ")}</p>
+          <p className="figure">{motors?.fresh ? num(t[i]) : "–"}<small>°C</small></p>
+          {level && <p><Badge level={level} text="Too hot" /></p>}
+          {name && joints && q == null ? <p className="muted">Not fitted</p> : (
+            <dl>
+              <dt>Angle</dt><dd>{num(q == null ? null : q * DEG, 1)}°</dd>
+              {q != null && low != null && high != null && (
+                <dd className="range"><i><b style={{ left: `${Math.min(100, Math.max(0, ((q - low) / (high - low)) * 100))}%` }} /></i><span>{num(low * DEG)}°</span><span>{num(high * DEG)}°</span></dd>
+              )}
+              <dt>Speed</dt><dd>{num(dq == null ? null : dq * DEG)} °/s</dd>
+              <dt>Torque</dt><dd>{num(tau, 1)} Nm</dd>
+              {limit && <><dt className="muted">Motor limit</dt><dd className="muted">{limit.torque} Nm</dd></>}
+            </dl>
+          )}
+          <div className="scale" aria-hidden><i /><span>45</span><span>70 °C</span></div>
         </div>
       </div>
+      <p className="muted small">Click a joint for its values, drag to turn, Ctrl + wheel to zoom. Pose and tilt are live. The hands are only a symbol, and the robot always stands in the middle.</p>
     </Card>
   );
 }
@@ -179,7 +234,7 @@ function Camera({ state }: { state: Info["camera"] }) {
   const name = all.find((c) => c.id === id)?.name ?? "Camera";
   const twice = (c: CameraInfo) => all.filter((o) => o.name === c.name).length > 1;
   return (
-    <Card title="Camera" size="s8" aside={all.length > 1 && (
+    <Card title="Camera" size="s5 cam" aside={all.length > 1 && (
       <select aria-label="Camera" value={id} onChange={(e) => { setId(e.target.value); setFailed(false); }}>
         {!all.some((c) => c.id === id) && <option value={id}>Unplugged camera</option>}
         {all.map((c) => <option key={c.id} value={c.id}>{twice(c) ? `${c.name} (${c.id})` : c.name}</option>)}
@@ -437,8 +492,8 @@ function App() {
         <Updates />
         <Alerts health={health} />
         <Tiles get={get} />
+        <Twin get={get} names={names} dark={dark} />
         {info && info.camera !== "no" && <Camera state={info.camera} />}
-        <Body get={get} names={names} />
         <Recordings health={health} />
         <Hands get={get} />
         <Services get={get} />
