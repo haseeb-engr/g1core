@@ -1,0 +1,16 @@
+/target/
+/target-robot/
+/spike/
+/vendor/
+/.toolchain/
+/web/node_modules/
+/web/dist/
+__pycache__/
+*.egg-info/
+/soak/
+# Not for release
+/voices-elevenlabs/
+*.key
+*.pem
+release_key*
+.env*

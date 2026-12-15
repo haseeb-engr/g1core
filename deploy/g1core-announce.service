@@ -1,0 +1,16 @@
+# User service: ~/.config/systemd/user/g1core-announce.service
+# Runs once per boot, not when g1core is restarted after a crash.
+[Unit]
+Description=Says that g1core has started
+After=g1core.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash %h/g1core/announce.sh eth0 started.wav
+StandardOutput=append:%h/g1core/announce.log
+StandardError=inherit
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,9 @@
+# Robot, user service. The Update button starts it; it outlives g1core's restart.
+[Unit]
+Description=Installs a new version of g1core
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/g1core/g1core_update.py install
+TimeoutStartSec=900
+NoNewPrivileges=yes

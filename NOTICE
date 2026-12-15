@@ -1,0 +1,7 @@
+g1fleet
+Copyright 2026 Fraunhofer IOSB-INA
+Developed by Muhammad Haseeb <muhammad.haseeb@iosb-ina.fraunhofer.de>, https://github.com/haseeb-engr
+
+Robot support uses the Unitree SDK 2 (BSD-3-Clause) and Eclipse Cyclone DDS
+(EPL-2.0 OR BSD-3-Clause), which are not part of this repository.
+Not affiliated with or endorsed by Unitree Robotics.

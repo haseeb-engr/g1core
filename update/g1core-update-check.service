@@ -1,0 +1,8 @@
+[Unit]
+Description=Looks for a new version of g1core
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/g1core/g1core_update.py check
+TimeoutStartSec=900
+NoNewPrivileges=yes

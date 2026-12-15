@@ -1,0 +1,10 @@
+[Unit]
+Description=Looks for a new version of g1core after the start and every hour
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1h
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

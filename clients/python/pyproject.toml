@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+authors = [{ name = "Muhammad Haseeb", email = "muhammad.haseeb@iosb-ina.fraunhofer.de" }]
+name = "g1core"
+version = "0.2.0"
+description = "Read live data of a Unitree G1 from g1core"
+requires-python = ">=3.8"
+license = { text = "Apache-2.0" }
+dependencies = ["websockets>=13"]
+
+[tool.setuptools]
+py-modules = ["g1core"]
