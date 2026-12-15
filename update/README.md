@@ -7,7 +7,7 @@ Only g1core is updated, never Unitree's firmware.
 
 ## Release a version
 
-1. Raise `version` in `Cargo.toml` and `clients/python/pyproject.toml`, run all tests, build for the robot, try it on one robot.
+1. Raise `version` in `Cargo.toml` and `clients/python/setup.cfg`, run all tests, build for the robot, try it on one robot.
 2. `update/release.py make "What is new"` signs the build.
 3. Upload all files from `~/.config/g1fleet/release` to the release page.
 

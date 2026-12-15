@@ -14,3 +14,5 @@ __pycache__/
 *.pem
 release_key*
 .env*
+clients/python/build/
+*.egg-info/
