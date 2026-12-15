@@ -3,7 +3,7 @@
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { pair, useRobot, type Data, type Get, type Info, type Level, type Live, type Recording } from "./api";
-import type { View } from "./robot3d";
+import type { Hover, View } from "./robot3d";
 import "./style.css";
 
 const DEG = 180 / Math.PI;
@@ -115,6 +115,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [limits, setLimits] = useState<Map<string, { range: number[]; torque: number }>>();
   const [chosen, choose] = useState<number | null>(null);
+  const [hover, setHover] = useState<Hover>(null);
   order.current = names;
   // Without data the card is empty; the drawing starts with the first pose.
   const joints = get("joints"), any = joints !== null;
@@ -126,7 +127,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
       try {
         const m = await import("./robot3d");
         if (gone || !box.current) return;
-        const v = await m.show(box.current, (joint) => { const i = order.current.indexOf(joint); if (i >= 0) choose(i); });
+        const v = await m.show(box.current, (joint) => { const i = order.current.indexOf(joint); if (i >= 0) choose(i); }, setHover);
         if (gone) { v.dispose(); return; }
         view.current = v; setLimits(m.LIMITS); setState("ready");
       } catch { if (!gone) setState("failed"); }
@@ -154,6 +155,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
         <div className="scene" ref={box}>
           {state === "loading" && <p className="muted">Loading the robot…</p>}
           {state === "failed" && <Drawing names={names} t={t} shown={i} choose={choose} />}
+          {hover && <span className="tip" style={{ left: hover.x, top: hover.y }}>{hover.joint.replaceAll("_", " ")} · {motors?.fresh ? num(t[names.indexOf(hover.joint)]) : "–"} °C</span>}
         </div>
         <div>
           <label className="muted">Joint<select value={chosen ?? ""} onChange={(e) => choose(e.target.value === "" ? null : +e.target.value)}>
@@ -179,7 +181,7 @@ function Twin({ get, names, dark }: { get: Get; names: string[]; dark: boolean }
           <div className="scale" aria-hidden><i /><span>45</span><span>70 °C</span></div>
         </div>
       </div>
-      <p className="muted small">Click a joint for its values, drag to turn, Ctrl + wheel to zoom. Pose and tilt are live. The hands are only a symbol, and the robot always stands in the middle.</p>
+      <p className="muted small"><b>Click any of the 29 balls</b> to see that joint. Where two lie together, click again. Drag to turn, Ctrl + wheel to zoom. Pose and tilt are live; the hands are only a symbol.</p>
     </Card>
   );
 }

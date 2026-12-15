@@ -624,14 +624,14 @@ dependencies = [
 
 [[package]]
 name = "g1-dds"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "g1core"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
