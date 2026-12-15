@@ -28,8 +28,7 @@ That is the whole program.
 | **A camera picture** | Find the right device; its number changes with every extra camera | `robot.picture()` |
 | **Another hand or gripper** | New format, new code everywhere | One form for every hand. Write one [small adapter](docs/api.md#hands-and-grippers), and the page, Python and the API know it |
 | **To know if a value is old** | Find out after the bug | `msg.fresh` and `msg.age_ms` on every message. Unknown is `null`, never zero |
-| **To find out why it failed** | Hope that somebody was recording | The flight record was already running |
-| **To give a colleague access** | The robot's password | A link or a personal code. They can look, not move |
+| **To find out why it failed** | Hope that somebody was recording | Everything was already recorded. [Open the file of that moment](#something-went-wrong-look-at-the-recording) |
 
 ## Made for developers
 
@@ -79,6 +78,25 @@ cargo run --release -- --replay flight-record.mcap
 
 **🧩 Open.** Apache-2.0: use it in research and in products, change it, build on it.
 
+## Something went wrong? Look at the recording
+
+The robot fell, a motor got hot, your program did something strange, and nobody was recording? g1core was. Like the flight recorder of an aircraft, it stores all its data the whole time, without anybody pressing a button:
+
+| Recorded | What it tells you afterwards |
+|---|---|
+| 29 joints: angle, speed, torque | Which joint moved first, and which one was overloaded |
+| Motor and hand temperatures | Whether something got too hot, and when |
+| Motion sensors, position and speed | When the robot started to tip |
+| Battery: charge, voltage, current | Whether the power broke down |
+| Control mode and the robot's services | Which mode was active, and what stopped |
+| Alerts | What g1core noticed, with the time |
+
+1. **Download** the file of that moment from the page, or from `/v1/flight-records`.
+2. **Look at it** in [Foxglove](https://foxglove.dev) as curves over time. The files are standard MCAP.
+3. **Play it back** with `--replay`, and let your own program see the same data again, at your desk.
+
+A new file starts every 10 minutes. Up to 2 GB are kept, roughly the last two days of operation; then the oldest are deleted. Even after a sudden power loss, a file is readable up to the last seconds. Camera pictures are not recorded, and joint data is stored 20 times per second, so very short shocks may not be visible.
+
 ## And a page for everybody else
 
 The same data without any code: battery, 29 joints, cameras, hands, alerts and recordings.
@@ -89,7 +107,7 @@ The same data without any code: battery, 29 joints, cameras, hands, alerts and r
 
 - **Alerts** for hot motors, hot hands, low battery and data that stops coming
 - **All cameras:** the head camera and every other USB camera with normal colour pictures, found by themselves
-- **Flight recorder:** joints, sensors, battery and alerts, always on, as standard MCAP files for Foxglove
+- **Flight recorder**, always on
 - **You decide who may look:** everybody in the network, only people with a personal code (encrypted), or nobody. No account, no cloud
 - **Signed updates** with one click, or automatic. A version that does not run is taken back by itself
 - **Small:** on our robots less than a tenth of one processor core and under 50 MB of memory
