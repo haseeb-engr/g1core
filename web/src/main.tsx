@@ -4,6 +4,7 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { pair, useRobot, type Data, type Get, type Info, type Level, type Live, type Recording } from "./api";
 import type { Hover, View } from "./robot3d";
+import { Connect } from "./connect";
 import "./style.css";
 
 const DEG = 180 / Math.PI;
@@ -410,17 +411,20 @@ function Recordings({ health }: { health: Live<Data["health"]> | null }) {
   );
 }
 
-function Topics({ health }: { health: Live<Data["health"]> | null }) {
+function Topics({ health, info }: { health: Live<Data["health"]> | null; info: Info | null }) {
   const word = { live: "live", stale: "stopped", never: "no data" };
-  return (
-    <Card title="Data for your programs" live={health} size="s12" aside={<a className="muted" href="https://github.com/haseeb-engr/g1core/blob/main/docs/api.md" target="_blank" rel="noreferrer">API guide</a>}>
+  const list = (
       <ul className="topics">{Object.entries(health?.data.topics ?? {}).map(([name, t]) => (
         <li key={name} className={t.state}>
           <a href={`/v1/topics/${name}`} target="_blank" rel="noreferrer">{name}</a>
           <span className="muted">{t.state === "live" ? `${t.hz < 1 ? "< 1" : num(t.hz)} per second` : word[t.state]}</span>
         </li>
       ))}</ul>
-      <p className="muted small">g1core itself uses {num(health?.data.agent.cpu_pct, 1)}% of one processor core and {num(health?.data.agent.memory_mb)} MB of memory.</p>
+  );
+  return (
+    <Card title="Data for your programs" live={health} size="s12" aside={<a className="muted" href="https://github.com/haseeb-engr/g1core/blob/main/docs/api.md" target="_blank" rel="noreferrer">API guide</a>}>
+      {info && <Connect info={info} topics={list} />}
+      <p className="muted small">On the robot, g1core uses {num(health?.data.agent.cpu_pct, 1)}% of one processor core and {num(health?.data.agent.memory_mb)} MB of memory.</p>
     </Card>
   );
 }
@@ -500,7 +504,7 @@ function App() {
         <Hands get={get} />
         <Services get={get} />
         <Joints get={get} names={names} />
-        <Topics health={health} />
+        <Topics health={health} info={info} />
       </main>
       <footer>Not a safety device: keep the emergency stop and the remote control at hand. · Developed by <a href="https://github.com/haseeb-engr" rel="noreferrer">Muhammad Haseeb</a> (<a href="mailto:muhammad.haseeb@iosb-ina.fraunhofer.de">muhammad.haseeb@iosb-ina.fraunhofer.de</a>) · Powered by Fraunhofer IOSB-INA · Not affiliated with Unitree{info && ` · v${info.version} · ${info.id}`}</footer>
     </>

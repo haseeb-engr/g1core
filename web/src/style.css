@@ -63,7 +63,7 @@ footer { padding: 8px 20px 24px; color: var(--ink2); font-size: 13px; text-align
 input, button { font: inherit; color: inherit; border: 1px solid var(--ink2); border-radius: 6px; padding: 8px 12px; background: var(--surface); min-width: 0; }
 input { font-family: ui-monospace, monospace; letter-spacing: .05em; }
 button { background: var(--button); border-color: var(--button); color: #fff; cursor: pointer; }
-button.theme { background: transparent; color: var(--ink2); border-color: var(--line); padding: 2px 10px; }
+button.theme { white-space: nowrap; flex: none; background: transparent; color: var(--ink2); border-color: var(--line); padding: 2px 10px; }
 button:disabled { opacity: .45; cursor: default; }
 button.link { all: unset; cursor: pointer; text-decoration: underline; margin-left: 6px; } button.link.first { margin-left: 0; }
 :focus-visible, button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -100,4 +100,11 @@ option { color: #111; background: #fff; }
 .notes { white-space: pre-line; }
 a.button { display: inline-block; text-decoration: none; border: 1px solid #1b64be; border-radius: 6px; padding: 8px 12px; background: #1b64be; color: #fff; }
 button.later { background: var(--surface); color: inherit; border-color: var(--ink2); }
-@media (max-width: 560px) { .twin { grid-template-columns: minmax(0, 1fr); } .scene { height: 400px; } .cam .stage { flex: none; } .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--ink2); padding: 8px 14px; font-weight: 600; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+.codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0 16px; align-items: start; }
+.code { min-width: 0; margin-bottom: 14px; } .code p { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+pre { margin: 0; background: var(--raised); border-radius: 8px; padding: 10px 14px; overflow-x: auto; font: 13px/1.6 ui-monospace, monospace; } code { font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
+.ros { margin-bottom: 10px; } .ros.ros td, .ros.ros th { text-align: left; padding: 5px 14px 5px 0; vertical-align: top; } .ros tbody tr + tr { border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .ros, .ros tbody, .ros tr, .ros th, .ros td { display: block; } .ros thead { display: none; } .ros.ros td, .ros.ros th { padding: 2px 0; } .twin { grid-template-columns: minmax(0, 1fr); } .scene { height: 400px; } .cam .stage { flex: none; } .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

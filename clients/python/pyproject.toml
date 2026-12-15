@@ -1,15 +1,5 @@
+# The package is described in setup.cfg: the pip of Ubuntu 20.04 and 22.04 would
+# ignore a [project] section here and silently install an empty package.
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=45", "wheel"]
 build-backend = "setuptools.build_meta"
-
-[project]
-authors = [{ name = "Muhammad Haseeb", email = "muhammad.haseeb@iosb-ina.fraunhofer.de" }]
-name = "g1core"
-version = "0.5.2"
-description = "Read live data of a Unitree G1 from g1core"
-requires-python = ">=3.8"
-license = { text = "Apache-2.0" }
-dependencies = ["websockets>=13"]
-
-[tool.setuptools]
-py-modules = ["g1core"]
