@@ -59,6 +59,9 @@ class Updates(unittest.TestCase):
         where.mkdir(exist_ok=True)
         for n in ("g1core", "g1ctl"):
             (where / n).write_text(FAKE.format(v=v, kind=kind, port=self.port)); (where / n).chmod(0o755)
+        (where / "lib").mkdir(exist_ok=True)
+        for n in ("g1say", "lib/libddsc.so.0", "lib/libddscxx.so.0", "THIRD-PARTY-LICENSES.txt"):
+            (where / n).write_text("x")
 
     def dev(self, *a, **env):
         return subprocess.run([sys.executable, str(HERE / "release.py"), *a], env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode()

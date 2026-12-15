@@ -7,8 +7,19 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use g1core::contract::{Battery, Health, Level, Mode, Motors, JOINT_NAMES};
 use serde_json::Value;
+use std::io::Write as _;
 use std::process::ExitCode;
 use std::time::Duration;
+
+/// Like the standard one, but ends quietly when nobody reads on, as in
+/// `g1ctl status | head -1`.
+macro_rules! println {
+    ($($t:tt)*) => {
+        if writeln!(std::io::stdout(), $($t)*).is_err() {
+            std::process::exit(0)
+        }
+    };
+}
 
 /// Shows the state of a robot watched by g1core.
 #[derive(Debug, Parser)]

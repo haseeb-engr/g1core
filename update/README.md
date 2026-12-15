@@ -7,24 +7,19 @@ Only g1core is updated, never Unitree's firmware.
 
 ## Release a version
 
-1. Raise `version` in `Cargo.toml`, run all tests, build for the robot, try it on one robot.
+1. Raise `version` in `Cargo.toml` and `clients/python/pyproject.toml`, run all tests, build for the robot, try it on one robot.
 2. `update/release.py make "What is new"` signs the build.
-3. Upload the files from `~/.config/g1fleet/release` to the release page.
+3. Upload all files from `~/.config/g1fleet/release` to the release page.
 
-## Set up a robot (once)
+## Set up a robot
 
-1. Copy `g1core_update.py` and `~/.config/g1fleet/release-signers` to `~/g1core`,
-   and the three `g1core-update*` units to `~/.config/systemd/user`.
-2. In `g1core.toml`: `also_paired = true` under `[network]`, and `[update]` with
-   `dir = "/home/unitree/g1core"`.
-3. `~/g1core/update.ini`:
+`install.py` does it. The address and the choice are in `~/g1core/update.ini`:
 
-       [update]
-       url = https://github.com/haseeb-engr/g1core/releases/latest/download
-       automatic = no
+    [update]
+    url = https://github.com/haseeb-engr/g1core/releases/latest/download
+    automatic = no
 
-   With `automatic = yes` the robot installs new versions without asking.
-4. `systemctl --user enable --now g1core-update-check.timer`
+With `automatic = yes` the robot installs new versions without asking.
 
 Codes for people: `g1core --config g1core.toml pair "Anna"` on the robot.
 

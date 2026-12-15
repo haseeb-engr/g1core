@@ -7,8 +7,8 @@ release.py key                    creates the signing key (once)
 release.py make "What is new"     signs the robot build as a release
 release.py serve ADDRESS          offers it on this network, for tests
 
-The result is three files in ~/.config/g1fleet/release. Upload exactly these
-to the release page. Uploading is never done by this program.
+The result is in ~/.config/g1fleet/release. Upload all files there to the
+release page. Uploading is never done by this program.
 """
 import functools
 import hashlib
@@ -25,6 +25,35 @@ ROOT = Path(__file__).resolve().parent.parent
 CONF = Path(os.environ.get("G1FLEET_CONFIG", str(Path.home() / ".config/g1fleet")))
 KEY, OUT = CONF / "release_key", CONF / "release"
 BUILD = Path(os.environ.get("G1CORE_BUILD", str(ROOT / "target-robot/aarch64-unknown-linux-gnu/release")))
+
+
+def extras():
+    """What a new robot needs once; updates leave it alone."""
+    sys.path.insert(0, str(ROOT / "deploy"))
+    sys.dont_write_bytecode = True
+    from install import EXTRAS
+    places = [BUILD, ROOT / "deploy", ROOT / "update", ROOT, ROOT / "target"]
+    out = {}
+    for name in EXTRAS:
+        found = [p / name for p in places if (p / name).is_file()]
+        if not found:
+            sys.exit("{} is missing".format(name))
+        out[name] = found[0].read_bytes()
+    return out
+
+
+def pack(files):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for name, d in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(d)
+            t.addfile(info, io.BytesIO(d))
+    return buf.getvalue()
+
+
+def sums(files):
+    return {n: hashlib.sha256(d).hexdigest() for n, d in files.items()}
 
 
 def number(v):
@@ -50,18 +79,16 @@ def make(notes):
         sys.exit("the build is not version {}; build it first".format(version))
     data["announce.sh"] = (ROOT / "deploy/announce.sh").read_bytes()
     data["g1core_update.py"] = Path(os.environ.get("G1CORE_UPDATER", str(ROOT / "update/g1core_update.py"))).read_bytes()
+    more = extras()
     manifest = json.dumps({"product": "g1core", "version": version, "notes": notes,
-                           "sha256": {n: hashlib.sha256(d).hexdigest() for n, d in data.items()}}).encode()
+                           "sha256": sums(data), "extras_sha256": sums(more)}).encode()
     sig = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(KEY), "-n", "g1core"], input=manifest,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
     OUT.mkdir(exist_ok=True)
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as t:
-        for name, d in {"release.json": manifest, "release.json.sig": sig, **data}.items():
-            info = tarfile.TarInfo(name)
-            info.size = len(d)
-            t.addfile(info, io.BytesIO(d))
-    for name, d in (("g1core-robot.tar", buf.getvalue()), ("release.json.sig", sig), ("release.json", manifest)):
+    robot = pack({"release.json": manifest, "release.json.sig": sig, **data})
+    for name, d in (("install.py", (ROOT / "deploy/install.py").read_bytes()),
+                    ("THIRD-PARTY-LICENSES.txt", more["THIRD-PARTY-LICENSES.txt"]),
+                    ("g1core-extras.tar", pack(more)), ("g1core-robot.tar", robot), ("release.json.sig", sig), ("release.json", manifest)):
         (OUT / name).write_bytes(d)
     print("release {} is in {}".format(version, OUT))
 

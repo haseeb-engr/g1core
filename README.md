@@ -1,90 +1,91 @@
-# g1fleet
+# g1core
 
-Software for one or more Unitree G1 robots, in two parts:
+**See what your Unitree G1 is doing: live data, cameras, alerts and recordings, in the browser and for your own programs.**
 
-- **g1core** runs on each robot and works on its own. If you have one robot, this is all you need.
-- **g1fleet** will manage several robots by connecting to the g1core on each. *Not built yet.*
+One small program on the robot. No ROS, no account, no cloud. It only reads the robot and cannot move it.
 
-## g1core
+![The g1core page: battery, motors, joints, camera and hands](docs/pictures/page.png)
 
-Monitoring for the Unitree G1: one small program on the robot, a web page, a command line tool and an API for your own projects. No ROS, no account, no data leaves the robot's network.
+*The page, here with the built-in simulation. You can try it without a robot.*
+
+## Install
+
+On the robot's computer (`ssh unitree@<robot's address>`):
+
+```bash
+wget https://github.com/haseeb-engr/g1core/releases/latest/download/install.py
+python3 install.py
+```
+
+It asks a few questions, such as who may look at the data. No administrator rights are needed, and the robot's own software stays untouched.
+
+**→ [Getting started: the first 10 minutes](docs/getting-started.md)**
 
 > **Not a safety device.** Keep the emergency stop and the remote control at hand.
-> It can only *read* the robot. It has no function that moves it.
 
-Status: early development (0.1). Tested on three G1 EDU robots with 29 joints.
+## What it can do
 
-## Try it without a robot
+| | |
+|---|---|
+| **Live page** | Battery, control mode, 29 joints with angle, speed, torque and temperature, motion sensors, the robot's services |
+| **Alerts** | Hot motors, hot hands, low battery, data that stops coming |
+| **Cameras** | The head camera and every other USB camera with normal colour pictures, found by themselves |
+| **Hands** | Dex3 and two-motor hands (Dex2/5) are recognised. Any other hand or gripper can be added with a [small adapter](docs/api.md#hands-and-grippers) |
+| **Flight records** | Always records what the robot did (without pictures), so you can look afterwards. Standard MCAP files, open them with Foxglove |
+| **Python** | `for msg in robot.subscribe(joints=20): ...` on any computer |
+| **ROS 2** | A [bridge](clients/ros2/README.md) for joint states, motion sensors, battery and cameras. Your PC needs ROS, the robot does not |
+| **AI assistants** | Built-in [MCP](docs/api.md#ai-assistants-mcp) server: an assistant such as Claude can read the status and look through the camera |
+| **Access control** | You decide: everybody in the network, only people with a code (encrypted), or nobody |
+| **Updates** | Signed. One click, or automatic if you want. A version that does not run is taken back by itself |
 
-Needs Rust 1.88+ and Node 20+.
+![An alert about a hot knee motor](docs/pictures/alert.png)
 
-```bash
-(cd web && npm ci && npm run build)
-cargo run --release
-```
-
-Open <http://localhost:8700>. Add `--fault hot-motor` or `--fault low-battery` to see alerts, or `--replay FILE` to play a recording.
-
-## On a robot
-
-Build on your PC (needs Docker and a checkout of `unitree_sdk2` in `vendor/`):
-
-```bash
-docker build -t g1fleet-cross:20.04 cross
-cross/build.sh build --release -p g1core --features sdk
-```
-
-Copy `g1core`, `g1ctl` and the folder `lib` from `target-robot/aarch64-unknown-linux-gnu/release/` into `~/g1core` on the robot's development computer. Nothing else is installed. There:
+## Use the data
 
 ```bash
-./g1core --robot eth0
-./g1ctl status
+pip install "git+https://github.com/haseeb-engr/g1core#subdirectory=clients/python"
 ```
 
-From your PC: `ssh -L 8700:localhost:8700 unitree@<robot>`, then open <http://localhost:8700>.
+```python
+from g1core import Robot
 
-### Access for other computers
+robot = Robot("http://<robot's address>:8701")
 
-```bash
-./g1core --robot eth0 --network wlan0     # everybody on that WiFi can look
+for msg in robot.subscribe(joints=20, battery=1):
+    if msg.fresh:
+        print(msg.topic, msg.data)
 ```
 
-Open `http://<robot's IP address>:8701`. No login, not encrypted: anyone on that network can see the live data and the flight records. They can only look.
-
-To let only certain people look, encrypted:
-
-```bash
-./g1core --robot eth0 --network wlan0 --read paired     # in a second terminal:
-./g1core pair "Anna"                      # prints a one-time code
-./g1core clients                          # who has access
-./g1core revoke ID                        # withdraw it
+```python
+open("now.jpg", "wb").write(robot.picture().jpeg)   # the head camera
 ```
 
-With `--read paired`, connections are encrypted (TLS 1.3), everybody has their own access, and there is no default password. The robot's internal network is never opened. g1core does not restrict other software: SSH, the Unitree SDK and ROS keep working as before. Whoever gets the code within its 10 minutes can use it once, so send it privately.
+Everything is also available over plain HTTP and WebSocket: see the [API](docs/api.md).
 
-### Start with the robot
+## What has been tested
 
-Copy `deploy/g1core.service` to `~/.config/systemd/user/` on the robot, then:
+| | |
+|---|---|
+| Robots | Three G1 EDU with 29 joints, Unitree packages 1.5.3 and 1.5.8 |
+| Hands | Two-motor hands on two robots. Dex3: not yet on a real robot |
+| Cameras | Head camera (RealSense D435i) and one extra USB camera |
+| ROS 2 | Humble. Foxy: cameras not tested |
+| Not supported | G1 without the development computer (PC2) |
 
-```bash
-loginctl enable-linger
-systemctl --user daemon-reload && systemctl --user enable --now g1core
-```
+This is an early version. The API may still change before 1.0. Please report problems under [Issues](https://github.com/haseeb-engr/g1core/issues).
 
-Optional: `deploy/g1core-announce.service` makes the robot say "G1 Core started." once per boot, when live data arrives. It needs `announce.sh`, `started.wav` and `g1say` (build with `cross/build-say.sh`) next to g1core. The voice is male; for a female voice, copy `started-female.wav` to the robot as `started.wav`. Both were made with Piper (`en_US-john-medium` and `en_US-kristin-medium`, trained on public domain recordings). Speaking is a separate program; g1core itself only reads.
+## Documentation
 
-### Updates
+- [Getting started](docs/getting-started.md): install, look, share, update, remove
+- [API](docs/api.md): topics, Python, HTTP, cameras, hands, AI assistants
+- [ROS 2 bridge](clients/ros2/README.md)
+- [Development](docs/development.md): try it without a robot, build it yourself
+- [How updates work](update/README.md)
 
-g1core can look for new versions and install them from its own page after a click. Releases are signed, and a version that does not run is taken back. Setup and details: [update/README.md](update/README.md).
-
-### Hands and grippers
-
-Dex3 and two-motor hands (Dex2/5) are recognised by themselves. Any other hand can be added with a small adapter program: see [docs/api.md](docs/api.md#hands-and-grippers).
-
-## Use the data in your project
-
-See [docs/api.md](docs/api.md).
+Planned: **g1fleet**, one page for several robots, on top of g1core. *Not built yet.*
 
 ## Licence
 
-Developed by **[Muhammad Haseeb](https://github.com/haseeb-engr)** (muhammad.haseeb@iosb-ina.fraunhofer.de), Fraunhofer IOSB-INA. Licence: Apache-2.0. Not affiliated with Unitree Robotics. Licences of the software it is built with: `THIRD-PARTY-LICENSES.txt` in each release.
+Developed by **[Muhammad Haseeb](https://github.com/haseeb-engr)** (muhammad.haseeb@iosb-ina.fraunhofer.de), Fraunhofer IOSB-INA.
+
+Licence: [Apache-2.0](LICENSE). Not affiliated with Unitree Robotics. Licences of the software it is built with: `THIRD-PARTY-LICENSES.txt` in each release.
