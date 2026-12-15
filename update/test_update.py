@@ -133,9 +133,11 @@ class Updates(unittest.TestCase):
         sums = {n: hashlib.sha256((self.home / n).read_bytes()).hexdigest() for n in ("g1core", "g1ctl")}
         (self.home / "g1ctl").write_bytes(old)
         (self.home / "update-pending.json").write_text(json.dumps({"version": "0.1.1", "before": "0.1.0", "need_live": True, "files": ["g1core", "g1ctl"], "had": ["g1core", "g1ctl"], "sums": sums}))
+        (self.home / "installed.json").write_text('{"version": "0.1.1"}')
         subprocess.run([str(self.t / "restart")])
         self.assertIn("Version 0.1.0 is back", self.robot("check")["message"])
         self.assertEqual(self.version(), "0.1.0")
+        self.assertEqual(json.loads((self.home / "installed.json").read_text())["version"], "0.1.0")
 
     def test_takes_back_when_the_check_or_the_restart_hangs(self):
         slow = self.t / "slow.py"; slow.write_text("import time; time.sleep(40)")

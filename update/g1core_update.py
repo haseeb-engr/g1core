@@ -138,6 +138,7 @@ def finish(job):
             write(HOME / name, (OLD / name).read_bytes(), 0o755)
         elif (HOME / name).exists():
             (HOME / name).unlink()
+    write(HOME / "installed.json", json.dumps({"version": job["before"]}).encode())
     write(FAILED, json.dumps({"version": job["version"]}).encode())
     restart()
     back = healthy(job["before"], job["need_live"])
