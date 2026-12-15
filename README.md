@@ -78,6 +78,10 @@ cargo run --release -- --replay flight-record.mcap
 
 **🧩 Open.** Apache-2.0: use it in research and in products, change it, build on it.
 
+![A hot knee motor: shown as an alert and in the map of motor temperatures](docs/pictures/alert.png)
+
+*A hot knee: you see where it is at once.*
+
 ## Something went wrong? Look at the recording
 
 The robot fell, a motor got hot, your program did something strange, and nobody was recording? g1core was. Like the flight recorder of an aircraft, it stores all its data the whole time, without anybody pressing a button:

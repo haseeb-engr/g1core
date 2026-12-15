@@ -93,6 +93,8 @@ More: [topics, cameras, hands and AI assistants](api.md), [ROS 2](../clients/ros
 
 **Update:** the page shows when there is a new version. Press **Update** on the encrypted page (port 8743, with a code). For automatic updates, write `automatic = yes` in `~/g1core/update.ini`.
 
+**Find out what went wrong:** under *Flight recorder*, download the file of that moment and open it with [Foxglove](https://foxglove.dev).
+
 **Change settings:** edit `~/g1core/g1core.toml`, then `systemctl --user restart g1core`.
 
 **Withdraw access:** `./g1core --config g1core.toml clients` lists people, and `./g1core --config g1core.toml revoke ID` withdraws it.

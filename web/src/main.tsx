@@ -16,11 +16,11 @@ const num = (v: number | null | undefined, digits = 0) =>
 const age = (ms: number) => (!Number.isFinite(ms) ? "age unknown" : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 const label = (joint: string) => joint.replace(/^(left|right)_/, "").replaceAll("_", " ");
 
-function Card({ title, live, children, wide }: { title: string; live?: Live<unknown> | null; children: ReactNode; wide?: boolean }) {
+function Card({ title, live, children, size = "s3", aside }: { title: string; live?: Live<unknown> | null; children: ReactNode; size?: string; aside?: ReactNode }) {
   const old = live && !live.fresh;
   return (
-    <section className={`card${wide ? " wide" : ""}${old ? " old" : ""}`}>
-      <h2>{title}{old && <span className="age">old data, {age(live.ageMs)}</span>}</h2>
+    <section className={`card ${size}${old ? " old" : ""}`}>
+      <h2>{title}{old ? <span className="age">old data, {age(live.ageMs)}</span> : aside}</h2>
       {live === null ? <p className="muted">No data</p> : children}
     </section>
   );
@@ -31,26 +31,24 @@ function Badge({ level, text }: { level: Level; text: string }) {
 }
 
 function Alerts({ health }: { health: Live<Data["health"]> | null }) {
-  if (!health) return <Card title="Alerts" live={null} wide>{null}</Card>;
+  if (!health) return <Card title="Alerts" live={null} size="s12">{null}</Card>;
   const { alerts } = health.data;
+  const worst = alerts.some((a) => a.level === "critical") ? "critical" : alerts.length ? "warning" : "quiet";
   return (
-    <Card title="Alerts" live={health} wide>
-      {alerts.length === 0 ? <Badge level="ok" text="No alerts" /> : (
+    <section className={`card s12 alarm ${worst}${health.fresh ? "" : " old"}`}>
+      {!health.fresh && <h2>Alerts<span className="age">old data, {age(health.ageMs)}</span></h2>}
+      {alerts.length === 0 ? <p><Badge level="ok" text="No alerts" /></p> : (
         <ul className="alerts" role="alert">
           {alerts.map((a) => <li key={a.id}><Badge level={a.level} text={a.text} /><span className="muted">for {age(a.for_s * 1000)}</span></li>)}
         </ul>
       )}
-    </Card>
+    </section>
   );
 }
 
-function Tiles({ get, names }: { get: Get; names: string[] }) {
-  const mode = get("mode"), battery = get("battery"), motors = get("motors"), imu = get("imu");
+function Tiles({ get }: { get: Get }) {
+  const mode = get("mode"), battery = get("battery"), imu = get("imu"), odom = get("odom");
   const b = battery?.data;
-  let hot = -1;
-  motors?.data.temperature_c.forEach((t, i) => {
-    if (t != null && (hot < 0 || t > (motors.data.temperature_c[hot] ?? -Infinity))) hot = i;
-  });
   return (
     <>
       <Card title="Mode" live={mode}>
@@ -69,15 +67,65 @@ function Tiles({ get, names }: { get: Get; names: string[] }) {
           <p className="muted">{num(b.voltage_v, 1)} V · {num(b.current_a, 1)} A · {b.cycles} cycles · max {b.temperature_c.length ? Math.max(...b.temperature_c) : "–"} °C</p>
         </>}
       </Card>
-      <Card title="Hottest motor" live={motors}>
-        <p className="figure">{num(motors?.data.temperature_c[hot])}<small>°C</small></p>
-        <p className="muted">{(names[hot] ?? "–").replaceAll("_", " ")}</p>
-      </Card>
       <Card title="Pelvis tilt" live={imu}>
         <p className="figure">{num(imu && Math.hypot(imu.data.rpy[0], imu.data.rpy[1]) * DEG, 1)}<small>°</small></p>
         <p className="muted">roll {num(imu && imu.data.rpy[0] * DEG, 1)}° · pitch {num(imu && imu.data.rpy[1] * DEG, 1)}°</p>
       </Card>
+      <Card title="Speed" live={odom}>
+        <p className="figure">{num(odom && Math.hypot(odom.data.velocity[0], odom.data.velocity[1]), 2)}<small>m/s</small></p>
+        <p className="muted">estimated by the robot</p>
+      </Card>
     </>
+  );
+}
+
+/** Where each joint of the robot's left side is in the drawing; the right side is mirrored. */
+const LEG: [number, number][] = [[112, 186], [126, 196], [125, 217], [126, 258], [126, 314], [126, 331]];
+const ARM: [number, number][] = [[134, 84], [151, 91], [155, 112], [159, 140], [163, 165], [166, 183], [168, 201]];
+const mirror = (p: [number, number][]) => p.map(([x, y]): [number, number] => [200 - x, y]);
+const PLACES: [number, number][] = [...LEG, ...mirror(LEG), [100, 168], [100, 152], [100, 136], ...ARM, ...mirror(ARM)];
+const line = (p: [number, number][]) => p.map((q) => q.join(",")).join(" ");
+
+function Body({ get, names }: { get: Get; names: string[] }) {
+  const [chosen, choose] = useState<number | null>(null);
+  const motors = get("motors"), health = get("health");
+  const t = motors?.data.temperature_c ?? [];
+  let hot = -1;
+  t.forEach((v, i) => { if (v != null && (hot < 0 || v > (t[hot] ?? -Infinity))) hot = i; });
+  const shown = chosen ?? hot;
+  const alert = (i: number) => health?.fresh ? health.data.alerts.find((a) => a.id === `motor_hot/${names[i]}`)?.level : undefined;
+  return (
+    <Card title="Motor temperatures" live={motors} size="s4" aside={<span className="muted">front view</span>}>
+      <div className="body">
+        <svg viewBox="22 6 156 340" role="img" aria-label={`Motor temperatures. Hottest: ${(names[hot] ?? "unknown").replaceAll("_", " ")}, ${num(t[hot])} °C`}>
+          <g className="shape">
+            <rect x="84" y="14" width="32" height="42" rx="14" />
+            <path d="M74 72h52q10 0 9 10l-7 52q-1 8-9 8H81q-8 0-9-8l-7-52q-1-10 9-10z" />
+            <path d="M80 160h40l8 34H72z" />
+            {[ARM, mirror(ARM), LEG, mirror(LEG)].map((p, i) => <polyline key={i} points={line(p)} />)}
+          </g>
+          {names.map((name, i) => {
+            const p = PLACES[i], v = t[i];
+            if (!p) return null;
+            const level = alert(i);
+            const heat = v == null ? 0 : Math.round(Math.min(1, Math.max(0, (v - 25) / 45)) * 100);
+            return (
+              <circle key={name} cx={p[0]} cy={p[1]} r={i === shown ? 8 : 6.5} className={i === shown ? "chosen" : undefined}
+                style={{ fill: level ? `var(--${level})` : v == null ? "var(--line)" : `color-mix(in oklab, var(--heat1) ${heat}%, var(--heat0))` }}
+                onMouseEnter={() => choose(i)} onMouseLeave={() => choose(null)}>
+                <title>{`${name.replaceAll("_", " ")}: ${num(v)} °C`}</title>
+              </circle>
+            );
+          })}
+        </svg>
+        <div>
+          <p className="muted">{chosen == null ? "Hottest" : "Selected"}</p>
+          <p className="figure">{num(t[shown])}<small>°C</small></p>
+          <p>{(names[shown] ?? "–").replaceAll("_", " ")}</p>
+          <div className="scale" aria-hidden><i /><span>25</span><span>70 °C</span></div>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -86,7 +134,7 @@ function Joints({ get, names }: { get: Get; names: string[] }) {
   const hot = (name: string) => health?.fresh ? health.data.alerts.find((a) => a.id === `motor_hot/${name}`)?.level : undefined;
   const j = joints?.data;
   return (
-    <Card title="Joints" live={joints} wide>
+    <Card title="Joints" live={joints} size="s12">
       <div className="joints">
         {GROUPS.map(([title, from, to]) => (
           <table key={title}>
@@ -131,28 +179,26 @@ function Camera({ state }: { state: Info["camera"] }) {
   const name = all.find((c) => c.id === id)?.name ?? "Camera";
   const twice = (c: CameraInfo) => all.filter((o) => o.name === c.name).length > 1;
   return (
-    <Card title="Camera">
-      {state === "not_shared" ? <p className="muted">The owner has not shared the camera on this network.</p> : (
-        <>
-          {all.length > 1 && (
-            <p><label>Show <select value={id} onChange={(e) => { setId(e.target.value); setFailed(false); }}>
-              {!all.some((c) => c.id === id) && <option value={id}>Unplugged camera</option>}
-              {all.map((c) => <option key={c.id} value={c.id}>{twice(c) ? `${c.name} (${c.id})` : c.name}</option>)}
-            </select></label></p>
-          )}
-          {on ? (
-            <>
-              <img key={id} className="camera" src={`/v1/camera.mjpeg?fps=5&camera=${encodeURIComponent(id)}`} alt={`Live picture: ${name}`} onError={() => { setOn(false); setFailed(true); }} />
-              <p><button onClick={() => setOn(false)}>Stop</button> <span className="muted">Live, 5 pictures per second. If it stops moving, start it again.</span></p>
-            </>
-          ) : (
-            <>
-              {failed && <p role="alert"><Badge level="critical" text="No picture from this camera" /></p>}
-              <p><button onClick={() => { setFailed(false); setOn(true); }}>Show camera</button> <span className="muted">Pictures are not recorded.</span></p>
-            </>
-          )}
-        </>
-      )}
+    <Card title="Camera" size="s8" aside={all.length > 1 && (
+      <select aria-label="Camera" value={id} onChange={(e) => { setId(e.target.value); setFailed(false); }}>
+        {!all.some((c) => c.id === id) && <option value={id}>Unplugged camera</option>}
+        {all.map((c) => <option key={c.id} value={c.id}>{twice(c) ? `${c.name} (${c.id})` : c.name}</option>)}
+      </select>
+    )}>
+      <div className="stage">
+        {state === "not_shared" ? <p className="muted">The owner has not shared the camera on this network.</p> : on ? (
+          <>
+            <img key={id} src={`/v1/camera.mjpeg?fps=5&camera=${encodeURIComponent(id)}`} alt={`Live picture: ${name}`} onError={() => { setOn(false); setFailed(true); }} />
+            <button className="over" onClick={() => setOn(false)}>Stop</button>
+          </>
+        ) : (
+          <div>
+            {failed && <p role="alert"><Badge level="critical" text="No picture from this camera" /></p>}
+            <p><button onClick={() => { setFailed(false); setOn(true); }}>Show camera</button></p>
+          </div>
+        )}
+      </div>
+      <p className="muted small">{on ? "Live, 5 pictures per second. If it stops moving, start it again." : "Pictures are not recorded."}</p>
     </Card>
   );
 }
@@ -206,7 +252,7 @@ function Updates() {
     </details>
   );
   return (
-    <Card title="Update" wide>
+    <Card title="Update" size="s12">
       {running ? <p role="status"><b>Updating…</b> This takes about a minute. The page comes back by itself. Please leave the robot switched on.</p> : (
         <>
           {(problem || u.state === "failed") && <p role="alert"><Badge level="warning" text={problem || u.message || "The update did not work"} /></p>}
@@ -238,9 +284,9 @@ const KIND: Record<string, string> = { two_motor: "2-motor hand", dex3: "Dex3" }
 function Hands({ get }: { get: Get }) {
   const all = get("hands");
   const fingers = { left: get("hand_left"), right: get("hand_right") };
-  if (!all || (!all.data.left && !all.data.right)) return <Card title="Hands"><p className="muted">No hand detected</p></Card>;
+  if (!all || (!all.data.left && !all.data.right)) return <Card title="Hands" size="s3 hands"><p className="muted">No hand detected</p></Card>;
   return (
-    <Card title="Hands" live={all}>
+    <Card title="Hands" live={all} size="s3 hands">
       {(["left", "right"] as const).map((side) => {
         const h = all.data[side];
         const name = side === "left" ? "Left" : "Right";
@@ -264,7 +310,7 @@ function Services({ get }: { get: Get }) {
   const list = s?.data.services ?? [];
   const count = (v: boolean | null) => list.filter((x) => x.running === v).length;
   return (
-    <Card title="Robot services" live={s}>
+    <Card title="Robot services" live={s} size="s3 services">
       <p>{count(true)} running, {count(false)} stopped{count(null) > 0 && `, ${count(null)} unknown`} <span className="muted">(our reading of the robot’s numbers)</span></p>
       <details><summary>Show all</summary>
         <ul className="plain">{[...list].sort((a, b) => b.status - a.status).map((x) => (
@@ -275,8 +321,17 @@ function Services({ get }: { get: Get }) {
   );
 }
 
+/** "g1-20261215T154218Z-…" in the viewer's own time. */
+function started(name: string): string {
+  const m = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/.exec(name);
+  if (!m) return name;
+  const t = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
+  return `From ${t.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+}
+
 function Recordings({ health }: { health: Live<Data["health"]> | null }) {
   const [list, setList] = useState<Recording[]>([]);
+  const [more, setMore] = useState(false);
   const r = health?.fresh ? health.data.recorder : undefined;
   useEffect(() => {
     let alive = true;
@@ -286,29 +341,29 @@ function Recordings({ health }: { health: Live<Data["health"]> | null }) {
     return () => { alive = false; window.clearInterval(t); };
   }, []);
   return (
-    <Card title="Flight Records">
-      <p>{r?.recording ? `Recording · ${num(r.total_mb, 1)} MB stored` : <span className="muted">{r ? `Not recording${r.note ? `: ${r.note}` : ""}` : "State unknown"}</span>}</p>
+    <Card title="Flight recorder" size="s6" aside={r?.recording ? <span className="rec">Recording</span> : undefined}>
+      {r && !r.recording ? <p><Badge level="warning" text={`Not recording${r.note ? `: ${r.note}` : ""}`} /></p> : <p>
+        Did something go wrong? All data on this page is stored the whole time, except camera pictures. Download the file of that moment and open it with <a href="https://foxglove.dev" target="_blank" rel="noreferrer">Foxglove</a>.</p>}
       {r && r.dropped > 0 && <p><Badge level="warning" text={`${r.dropped} samples lost`} /></p>}
-      <ul className="plain">{list.slice(0, 8).map((x) => (
-        <li key={x.name}><a href={`/v1/flight-records/${x.name}`} download>{x.name.replace(".part", "")}</a><span className="muted">{x.active ? "now" : `${num(x.bytes / 1e6, 1)} MB`}</span></li>
+      <ul className="plain files">{list.slice(0, more ? undefined : 6).map((x) => (
+        <li key={x.name}><a href={`/v1/flight-records/${x.name}`} title={x.name} download>{started(x.name)}</a><span className="muted">{x.active ? "still recording" : `${num(x.bytes / 1e6, 1)} MB`}</span></li>
       ))}</ul>
+      <p className="muted small">{list.length > 6 && <><button className="link first" onClick={() => setMore(!more)}>{more ? "Show less" : `Show all ${list.length}`}</button> · </>}{r && `${num(r.total_mb)} MB stored. `}The oldest files are deleted by themselves.</p>
     </Card>
   );
 }
 
 function Topics({ health }: { health: Live<Data["health"]> | null }) {
-  const word = { live: "live", stale: "stopped", never: "none" };
+  const word = { live: "live", stale: "stopped", never: "no data" };
   return (
-    <Card title="Data topics" live={health}>
-      <table><thead><tr><th>Topic</th><th>State</th><th>Per second</th></tr></thead>
-        <tbody>{Object.entries(health?.data.topics ?? {}).map(([name, t]) => (
-          <tr key={name} className={t.state === "never" ? "muted" : undefined}>
-            <th scope="row"><a href={`/v1/topics/${name}`} target="_blank" rel="noreferrer">{name}</a></th>
-            <td>{word[t.state]}</td><td>{t.state === "live" ? (t.hz < 1 ? "< 1" : num(t.hz)) : "–"}</td>
-          </tr>
-        ))}</tbody>
-      </table>
-      <p className="muted">This program: {num(health?.data.agent.cpu_pct, 1)}% of one core · {num(health?.data.agent.memory_mb)} MB</p>
+    <Card title="Data for your programs" live={health} size="s12" aside={<a className="muted" href="https://github.com/haseeb-engr/g1core/blob/main/docs/api.md" target="_blank" rel="noreferrer">API guide</a>}>
+      <ul className="topics">{Object.entries(health?.data.topics ?? {}).map(([name, t]) => (
+        <li key={name} className={t.state}>
+          <a href={`/v1/topics/${name}`} target="_blank" rel="noreferrer">{name}</a>
+          <span className="muted">{t.state === "live" ? `${t.hz < 1 ? "< 1" : num(t.hz)} per second` : word[t.state]}</span>
+        </li>
+      ))}</ul>
+      <p className="muted small">g1core itself uses {num(health?.data.agent.cpu_pct, 1)}% of one processor core and {num(health?.data.agent.memory_mb)} MB of memory.</p>
     </Card>
   );
 }
@@ -355,6 +410,11 @@ function Account({ name }: { name: string }) {
 
 function App() {
   const { connected, login, info, get } = useRobot();
+  const [dark, setDark] = useState(() => localStorage.getItem("theme") !== "light");
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  }, [dark]);
   const names = info?.joint_names ?? [];
   const health = get("health");
   const level: Level = !connected ? "critical" : !health ? "unknown" : !health.fresh ? "critical" : health.data.level;
@@ -363,10 +423,11 @@ function App() {
   return (
     <>
       <header>
-        <div><b>g1core</b><h1>{info?.name ?? "Connecting…"}</h1></div>
+        <div className="brand"><b>g1core</b><h1>{info?.name ?? "Connecting…"}</h1></div>
         <div className="right">
           {info && <span className={info.source === "robot" ? "tag" : "tag strong"}>{SOURCE[info.source]}</span>}
           <span className="tag">Read only</span>
+          <button className="theme" onClick={() => setDark(!dark)}>{dark ? "Light" : "Dark"}</button>
           {login?.client && <Account name={login.client.name} />}
           <Badge level={level} text={!connected ? "No connection" : !health ? "Waiting for data" : !health.fresh ? "Old data" : level === "ok" ? "All good" : level === "unknown" ? "Waiting for data" : level === "warning" ? "Warning" : "Critical"} />
         </div>
@@ -375,13 +436,14 @@ function App() {
       <main className={connected ? undefined : "offline"}>
         <Updates />
         <Alerts health={health} />
-        <Tiles get={get} names={names} />
-        <Joints get={get} names={names} />
-        <Topics health={health} />
+        <Tiles get={get} />
         {info && info.camera !== "no" && <Camera state={info.camera} />}
+        <Body get={get} names={names} />
+        <Recordings health={health} />
         <Hands get={get} />
         <Services get={get} />
-        <Recordings health={health} />
+        <Joints get={get} names={names} />
+        <Topics health={health} />
       </main>
       <footer>Not a safety device: keep the emergency stop and the remote control at hand. · Developed by <a href="https://github.com/haseeb-engr" rel="noreferrer">Muhammad Haseeb</a> (<a href="mailto:muhammad.haseeb@iosb-ina.fraunhofer.de">muhammad.haseeb@iosb-ina.fraunhofer.de</a>) · Powered by Fraunhofer IOSB-INA · Not affiliated with Unitree{info && ` · v${info.version} · ${info.id}`}</footer>
     </>
