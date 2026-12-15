@@ -92,7 +92,6 @@ class Bridge(Node):
         self.out = {}
         self.identity = None
         self.stop = threading.Event()
-        self.camera = None
         self.fps = self.declare_parameter("camera_fps", 10.0).value
 
     def setup(self, info):
@@ -113,9 +112,16 @@ class Bridge(Node):
             if info.get("camera") == "yes" and self.fps > 0:
                 # The name is the one image_transport expects. Only the newest
                 # picture counts, so nothing is queued.
-                name = "/{}/camera/image_raw/compressed".format(self.ns)
-                self.camera = self.create_publisher(CompressedImage, name, 1)
-                threading.Thread(target=self.watch, daemon=True).start()
+                try:
+                    cameras = [c["id"] for c in Robot(self.address).cameras()]
+                except Exception:  # g1core before 0.3
+                    cameras = ["head"]
+                for c in cameras:
+                    own = "camera" if c == "head" else "camera_" + ros_name(c)
+                    name = "/{}/{}/image_raw/compressed".format(self.ns, own)
+                    out = self.create_publisher(CompressedImage, name, 1)
+                    frame = "{}/{}_optical".format(self.ns, "head_camera" if c == "head" else own)
+                    threading.Thread(target=self.watch, args=(c, out, frame), daemon=True).start()
             self.diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
         elif self.identity != info["id"]:
             raise ValueError("another robot now answers at {}; restart the bridge".format(self.address))
@@ -147,27 +153,27 @@ class Bridge(Node):
         a.status = [self.diagnose(msg.topic, d)]
         self.diagnostics.publish(a)
 
-    def watch(self):
+    def watch(self, camera, out, frame):
         """Fetches pictures only while somebody subscribes to them."""
         while not self.stop.is_set():
-            if self.camera.get_subscription_count() == 0:
+            if out.get_subscription_count() == 0:
                 self.stop.wait(0.5)
                 continue
             try:
-                for p in Robot(self.address).pictures(fps=self.fps):
+                for p in Robot(self.address).pictures(fps=self.fps, camera=camera):
                     m = CompressedImage()
                     age = Duration(nanoseconds=int(p.age_ms * 1e6))
                     m.header.stamp = (self.get_clock().now() - age).to_msg()
-                    m.header.frame_id = self.ns + "/head_camera_optical"
+                    m.header.frame_id = frame
                     m.format = "jpeg"
                     m.data = array.array("B", p.jpeg)  # bytes would be checked one by one
-                    if self.stop.is_set() or self.camera.get_subscription_count() == 0:
+                    if self.stop.is_set() or out.get_subscription_count() == 0:
                         break
-                    self.camera.publish(m)
+                    out.publish(m)
             except Exception as e:
                 if self.stop.is_set():
                     return
-                self.get_logger().warning("no camera: {}; trying again".format(e))
+                self.get_logger().warning("no picture from camera {}: {}; trying again".format(camera, e))
                 self.stop.wait(5.0)
 
     def diagnose(self, topic, d):

@@ -19,6 +19,7 @@ For a robot called "Robo":
 | `/robo/imu`, `/robo/imu_torso` | `sensor_msgs/Imu` | 20 Hz |
 | `/robo/battery` | `sensor_msgs/BatteryState` | 1 Hz |
 | `/robo/camera/image_raw/compressed` | `sensor_msgs/CompressedImage`, JPEG 1920 x 1080 | 10 Hz, only while somebody subscribes |
+| `/robo/camera_usb_1_2_1/image_raw/compressed` | The same for every other USB camera, named after its socket | 10 Hz, only while somebody subscribes |
 | `/diagnostics` | `diagnostic_msgs/DiagnosticArray`: health, mode, motor temperatures | 1 Hz |
 
 - Old data is never published. If a topic goes quiet, look at `/diagnostics`.
@@ -30,3 +31,4 @@ For a robot called "Robo":
 - For nodes that need `sensor_msgs/Image`: `ros2 run image_transport republish compressed raw --ros-args -r in/compressed:=/robo/camera/image_raw/compressed -r out:=/robo/camera/image_raw`.
 - The camera has no calibration and no place in TF yet.
 - Not included yet: hands, odometry.
+- Cameras plugged in later appear after a restart of the bridge.

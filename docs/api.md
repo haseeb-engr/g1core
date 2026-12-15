@@ -90,17 +90,29 @@ Within `v1`, fields may be added but never renamed, removed or given a new meani
 
 | Path | Content |
 |---|---|
+| `/v1/cameras` | All cameras that are plugged in now: `id` and `name`. The first is always the head camera, `head` |
 | `/v1/camera.jpg` | The current picture of the head camera, JPEG. Headers `X-Seq`, `X-Time-Ns`, `X-Age-Ms` |
 | `/v1/camera.mjpeg?fps=5` | Moving picture for browsers and programs, up to 15 per second |
+
+Both give the head camera unless you add `camera=<id>`, for example `/v1/camera.jpg?camera=usb-1-2.1`.
 
 ```python
 for p in robot.pictures(fps=5):
     open("latest.jpg", "wb").write(p.jpeg)
+
+print(robot.cameras())                        # [{"id": "head", ...}, {"id": "usb-1-2.1", ...}]
+print(len(robot.picture("usb-1-2.1").jpeg))
 ```
 
-On a G1 the picture is 1920 x 1080 and about 200 KB, so 15 per second need about 24 Mbit/s. Four people can watch at once. Pictures are not recorded. If the camera fails or freezes, the stream ends instead of showing an old picture.
+On a G1 the picture is 1920 x 1080 and about 200 KB, so 15 per second need about 24 Mbit/s. Six streams can run at once. Pictures are not recorded. If the camera fails or freezes, the stream ends instead of showing an old picture.
 
-Pictures can show people. They are therefore not part of open reading unless the owner writes `camera = true` under `[network]`; `/v1/info` says `camera: "not_shared"` then. On the robot itself and for paired computers the camera is always available.
+**Any number of cameras, without settings.** Every USB camera with normal colour pictures appears by itself, also when it is plugged in later. Its id names the USB socket, so two cameras of the same kind stay apart; it changes if you use another socket. Extra cameras give up to 1280 x 800. Depth and infrared pictures are not offered.
+
+The head camera's pictures come from Unitree's camera service. That service fails when another camera is plugged in, because it opens a fixed device number. g1core notices this and then starts the service itself with the right camera, found by its name (RealSense D435i).
+
+Cameras are opened only while somebody is watching and released five seconds later. Only one program can use a camera at a time: while another one has it, g1core reports that, and while somebody watches in g1core, others cannot open it. Unitree's own service, where it runs, is never stopped.
+
+Pictures can show people. They are therefore not part of open reading unless the owner writes `camera = true` under `[network]`, which then counts for every camera; `/v1/info` says `camera: "not_shared"` then. On the robot itself and for paired computers the camera is always available.
 
 ## Hands and grippers
 

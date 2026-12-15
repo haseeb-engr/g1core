@@ -21,7 +21,7 @@ pub async fn handle(
     Extension(show): Extension<ShowCamera>,
     Json(m): Json<Value>,
 ) -> Response {
-    let eyes = show.0 && app.camera.exists();
+    let eyes = show.0 && app.cameras.exist();
     let method = m.get("method").and_then(Value::as_str);
     let id = m.get("id").filter(|i| i.is_string() || i.is_number());
     let (Some(method), Some(id)) = (method, id) else {
@@ -101,8 +101,11 @@ fn tools(eyes: bool) -> Value {
     if eyes {
         let tool = json!({
             "name": "look",
-            "description": "One current picture from the robot's head camera. It may show people: describe what matters for the question, and do not try to identify anybody.",
-            "inputSchema": none, "annotations": hints,
+            "description": "One current picture from a camera of the robot, normally the head camera. It may show people: describe what matters for the question, and do not try to identify anybody.",
+            "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+                "camera": {"type": "string", "description": "Only for another camera than the head camera: its id. Every answer lists them."},
+            }},
+            "annotations": hints,
         });
         list.as_array_mut().expect("is a list").push(tool);
     }
@@ -120,18 +123,32 @@ async fn call(app: &App, eyes: bool, params: &Value) -> Result<Value, (i32, &'st
                 None => return Err((-32602, "unknown topic; see the tool's schema")),
             }
         }
-        Some("look") if eyes => return Ok(look(app).await),
+        Some("look") if eyes => {
+            let id = params.pointer("/arguments/camera").and_then(Value::as_str);
+            return Ok(look(app, id).await);
+        }
         _ => return Err((-32602, "unknown tool")),
     };
     Ok(json!({"content": [{"type": "text", "text": text}], "isError": false}))
 }
 
-async fn look(app: &App) -> Value {
+async fn look(app: &App, id: Option<&str>) -> Value {
     use base64::Engine;
-    match app.camera.next(0).await {
+    let all = app.cameras.list();
+    let ids: Vec<_> = all
+        .iter()
+        .map(|c| format!("{} ({})", c.id, c.name))
+        .collect();
+    let ids = ids.join(", ");
+    let Some(camera) = app.cameras.get(id) else {
+        let text = format!("There is no such camera. Cameras: {ids}");
+        return json!({"isError": true, "content": [{"type": "text", "text": text}]});
+    };
+    let id = id.unwrap_or(crate::cameras::HEAD);
+    match camera.next(0).await {
         Ok(p) => json!({"isError": false, "content": [
             {"type": "image", "mimeType": "image/jpeg", "data": base64::engine::general_purpose::STANDARD.encode(&p.jpeg)},
-            {"type": "text", "text": format!("Head camera of {:?} (source: {}), {} ms ago.", app.info.name, app.info.source, p.at.elapsed().as_millis())},
+            {"type": "text", "text": format!("Camera {id:?} of {:?} (source: {}), {} ms ago. Cameras: {ids}", app.info.name, app.info.source, p.at.elapsed().as_millis())},
         ]}),
         Err(e) => {
             json!({"isError": true, "content": [{"type": "text", "text": format!("No picture: {e}")}]})

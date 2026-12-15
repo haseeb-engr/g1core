@@ -3,6 +3,7 @@
 //! A made-up robot for trying the software without one. It imitates the data,
 //! not the physics: do not use it to judge how a real robot would behave.
 
+use crate::cameras::{About, Cameras};
 use crate::contract::{
     Battery, Imu, Joints, Mode, Motors, Odom, Service, Services, Topic, JOINT_NAMES,
 };
@@ -22,7 +23,15 @@ pub enum Fault {
 
 /// The same drawing again and again, with a counter after the end of the JPEG
 /// data so that it counts as a new picture.
-pub fn camera() -> anyhow::Result<crate::camera::Handle> {
+pub fn cameras() -> anyhow::Result<Cameras> {
+    let second = About {
+        id: "usb-1-1".into(),
+        name: "Simulated second camera".into(),
+    };
+    Ok(Cameras::fixed(camera()?, vec![(second, camera()?)]))
+}
+
+fn camera() -> anyhow::Result<crate::camera::Handle> {
     let mut n = 0u32;
     crate::camera::Handle::start(move || {
         n += 1;

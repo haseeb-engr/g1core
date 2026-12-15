@@ -5,7 +5,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use g1core::access::{Access, CODE_MINUTES};
-use g1core::{api, camera, config, health, net, recorder, source, store::Store, update};
+use g1core::{api, cameras::Cameras, config, health, net, recorder, source, store::Store, update};
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -145,11 +145,11 @@ fn host_name() -> String {
 }
 
 #[cfg(feature = "sdk")]
-fn open_robot(store: &Arc<Store>, iface: &str) -> Result<camera::Handle> {
+fn open_robot(store: &Arc<Store>, iface: &str) -> Result<Cameras> {
     source::robot::start(store, iface)
 }
 #[cfg(not(feature = "sdk"))]
-fn open_robot(_: &Arc<Store>, _: &str) -> Result<camera::Handle> {
+fn open_robot(_: &Arc<Store>, _: &str) -> Result<Cameras> {
     anyhow::bail!("this build has no robot support; build it with --features sdk")
 }
 
@@ -223,15 +223,15 @@ async fn main() -> Result<()> {
         (recorder::Handle::default(), None)
     };
 
-    let camera = if let Some(iface) = &args.robot {
+    let cameras = if let Some(iface) = &args.robot {
         open_robot(&store, iface)?
     } else if let Some(file) = &args.replay {
         let steps = source::replay::load(file)?;
         tokio::spawn(source::replay::run(store.clone(), steps));
-        camera::Handle::default()
+        Cameras::default()
     } else {
         tokio::spawn(source::sim::run(store.clone(), args.fault));
-        source::sim::camera()?
+        source::sim::cameras()?
     };
 
     let hands = g1core::hands::Hub::new(&cfg.hands.left, &cfg.hands.right);
@@ -244,7 +244,7 @@ async fn main() -> Result<()> {
         recorder: rec.clone(),
         clients: Arc::default(),
         downloads: Default::default(),
-        camera,
+        cameras,
         hands: hands.clone(),
         update: cfg.update.dir.clone().map_or_else(Default::default, |dir| {
             let start = "systemctl --user start --no-block g1core-update.service";

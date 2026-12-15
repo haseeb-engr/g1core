@@ -38,7 +38,7 @@ async fn agent_for(read: Read) -> Agent {
         recorder: recorder::Handle::default(),
         clients: Arc::default(),
         downloads: Default::default(),
-        camera: source::sim::camera().unwrap(),
+        cameras: source::sim::cameras().unwrap(),
         update: Default::default(),
         hands: Default::default(),
     };
@@ -352,7 +352,7 @@ async fn an_unusable_interface_is_reported_and_tried_again() {
         recorder: recorder::Handle::default(),
         clients: Arc::default(),
         downloads: Default::default(),
-        camera: source::sim::camera().unwrap(),
+        cameras: source::sim::cameras().unwrap(),
         update: Default::default(),
         hands: Default::default(),
     };
@@ -400,6 +400,7 @@ async fn open_reading_shows_data_and_changes_nothing() {
     assert_eq!(ask("GET /v1/topics/battery", "evil.example").await, 403);
     // Pictures can show people: not without the owner's explicit wish.
     assert_eq!(ask("GET /v1/camera.jpg", &me).await, 403);
+    assert_eq!(ask("GET /v1/cameras", &me).await, 403);
     assert_eq!(ask("GET /v1/camera.mjpeg", &me).await, 403);
     // Everybody sees that there is an update; nobody can start it here.
     assert_eq!(ask("GET /v1/update", &me).await, 200);

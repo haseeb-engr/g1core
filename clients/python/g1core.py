@@ -32,7 +32,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Set
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 
 
@@ -242,21 +242,28 @@ class Robot:
             raise
         return c, r
 
-    def picture(self) -> Picture:
-        """The current picture of the head camera."""
-        c, r = self._open("/v1/camera.jpg")
+    def cameras(self) -> List[Dict[str, str]]:
+        """The cameras that are plugged in now, each with ``id`` and ``name``."""
+        return self._call("GET", "/v1/cameras")
+
+    def picture(self, camera: str = "head") -> Picture:
+        """The current picture of a camera; ``cameras()`` lists them."""
+        c, r = self._open("/v1/camera.jpg" + ("" if camera == "head" else "?" + urlencode({"camera": camera})))
         try:
             return _picture(r.read(), r.headers)
         finally:
             c.close()
 
-    def pictures(self, fps: float = 5.0) -> Iterator[Picture]:
+    def pictures(self, fps: float = 5.0, camera: str = "head") -> Iterator[Picture]:
         """Yields pictures, at most ``fps`` (up to 15) per second.
 
         A slow program gets fewer pictures. Some can still be on the way, so
         for long calculations ask for a low ``fps`` or use ``picture()``.
         """
-        c, r = self._open("/v1/camera.mjpeg?fps={}".format(fps))
+        wish: Dict[str, Any] = {"fps": fps}
+        if camera != "head":
+            wish["camera"] = camera
+        c, r = self._open("/v1/camera.mjpeg?" + urlencode(wish))
         try:
             while True:
                 head: Dict[str, str] = {}

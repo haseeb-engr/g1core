@@ -114,20 +114,43 @@ function Joints({ get, names }: { get: Get; names: string[] }) {
   );
 }
 
+interface CameraInfo { id: string; name: string }
+
 function Camera({ state }: { state: Info["camera"] }) {
+  const [all, setAll] = useState<CameraInfo[]>([]);
+  const [id, setId] = useState("head");
   const [on, setOn] = useState(false);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (state !== "yes") return;
+    const load = () => fetch("/v1/cameras").then((r) => (r.ok ? r.json() : [])).then(setAll).catch(() => {});
+    load();
+    const t = setInterval(load, 10_000);
+    return () => clearInterval(t);
+  }, [state]);
+  const name = all.find((c) => c.id === id)?.name ?? "Camera";
+  const twice = (c: CameraInfo) => all.filter((o) => o.name === c.name).length > 1;
   return (
     <Card title="Camera">
-      {state === "not_shared" ? <p className="muted">The owner has not shared the camera on this network.</p> : on ? (
+      {state === "not_shared" ? <p className="muted">The owner has not shared the camera on this network.</p> : (
         <>
-          <img className="camera" src="/v1/camera.mjpeg?fps=5" alt="Live picture of the robot's head camera" onError={() => { setOn(false); setFailed(true); }} />
-          <p><button onClick={() => setOn(false)}>Stop</button> <span className="muted">Live, 5 pictures per second. If it stops moving, start it again.</span></p>
-        </>
-      ) : (
-        <>
-          {failed && <p role="alert"><Badge level="critical" text="No picture from the camera" /></p>}
-          <p><button onClick={() => { setFailed(false); setOn(true); }}>Show camera</button> <span className="muted">Pictures are not recorded.</span></p>
+          {all.length > 1 && (
+            <p><label>Show <select value={id} onChange={(e) => { setId(e.target.value); setFailed(false); }}>
+              {!all.some((c) => c.id === id) && <option value={id}>Unplugged camera</option>}
+              {all.map((c) => <option key={c.id} value={c.id}>{twice(c) ? `${c.name} (${c.id})` : c.name}</option>)}
+            </select></label></p>
+          )}
+          {on ? (
+            <>
+              <img key={id} className="camera" src={`/v1/camera.mjpeg?fps=5&camera=${encodeURIComponent(id)}`} alt={`Live picture: ${name}`} onError={() => { setOn(false); setFailed(true); }} />
+              <p><button onClick={() => setOn(false)}>Stop</button> <span className="muted">Live, 5 pictures per second. If it stops moving, start it again.</span></p>
+            </>
+          ) : (
+            <>
+              {failed && <p role="alert"><Badge level="critical" text="No picture from this camera" /></p>}
+              <p><button onClick={() => { setFailed(false); setOn(true); }}>Show camera</button> <span className="muted">Pictures are not recorded.</span></p>
+            </>
+          )}
         </>
       )}
     </Card>

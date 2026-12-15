@@ -4,7 +4,7 @@
 //! requests that change anything are pairing and logging out.
 
 use crate::access::{Access, Client};
-use crate::camera;
+use crate::cameras::Cameras;
 use crate::contract::{Topic, API_VERSION, JOINT_NAMES};
 use crate::net::Stranger;
 use crate::recorder;
@@ -78,7 +78,7 @@ pub struct App {
     pub recorder: recorder::Handle,
     pub clients: Arc<AtomicUsize>,
     pub downloads: Downloads,
-    pub camera: camera::Handle,
+    pub cameras: Cameras,
     pub update: update::Handle,
     pub hands: hands::Hub,
 }
@@ -304,6 +304,7 @@ pub fn router(app: App, entry: Entry) -> Router {
         )
         .route("/v1/flight-records/{name}", get(download))
         .route("/v1/ws", get(socket))
+        .route("/v1/cameras", get(camera_list))
         .route("/v1/camera.jpg", get(picture))
         .route("/v1/camera.mjpeg", get(pictures))
         .route("/v1/update", get(update_status))
@@ -482,7 +483,7 @@ async fn logout(Extension(login): Extension<Login>) -> Response {
 
 /// "yes", "no" (there is none) or "not_shared" (the owner has not allowed it here).
 fn camera_state(app: &App, show: ShowCamera) -> &'static str {
-    match (app.camera.exists(), show.0) {
+    match (app.cameras.exist(), show.0) {
         (false, _) => "no",
         (true, false) => "not_shared",
         (true, true) => "yes",
@@ -509,11 +510,38 @@ fn camera_failed(why: &str) -> Response {
     error(StatusCode::SERVICE_UNAVAILABLE, "no_picture", why)
 }
 
-async fn picture(State(app): State<App>, Extension(show): Extension<ShowCamera>) -> Response {
+async fn camera_list(State(app): State<App>, Extension(show): Extension<ShowCamera>) -> Response {
     if let Some(r) = camera_refused(&app, show) {
         return r;
     }
-    match app.camera.next(0).await {
+    Json(app.cameras.list()).into_response()
+}
+
+fn unknown_camera() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "no_camera",
+        "There is no camera with this id; /v1/cameras lists them",
+    )
+}
+
+#[derive(Debug, Deserialize)]
+struct Which {
+    camera: Option<String>,
+}
+
+async fn picture(
+    State(app): State<App>,
+    Extension(show): Extension<ShowCamera>,
+    Query(which): Query<Which>,
+) -> Response {
+    if let Some(r) = camera_refused(&app, show) {
+        return r;
+    }
+    let Some(camera) = app.cameras.get(which.camera.as_deref()) else {
+        return unknown_camera();
+    };
+    match camera.next(0).await {
         Ok(p) => (
             [
                 ("content-type", "image/jpeg".to_owned()),
@@ -532,6 +560,7 @@ async fn picture(State(app): State<App>, Extension(show): Extension<ShowCamera>)
 #[serde(deny_unknown_fields)]
 struct StreamWish {
     fps: Option<f32>,
+    camera: Option<String>,
 }
 
 /// A stream that browsers show as a moving picture. A slow client gets fewer
@@ -553,14 +582,17 @@ async fn pictures(
             "fps must be between 0.1 and 15",
         );
     }
-    let Some(place) = app.camera.stream_place() else {
+    let Some(camera) = app.cameras.get(wish.camera.as_deref()) else {
+        return unknown_camera();
+    };
+    let Some(place) = app.cameras.stream_place() else {
         return error(
             StatusCode::SERVICE_UNAVAILABLE,
             "too_many_viewers",
             "Too many people are watching the camera; try again later",
         );
     };
-    let first = match app.camera.next(0).await {
+    let first = match camera.next(0).await {
         Ok(p) => p,
         Err(e) => return camera_failed(&e),
     };
@@ -594,7 +626,7 @@ async fn pictures(
                 }
                 // A little early, so that a picture due now is not missed.
                 tokio::time::sleep_until(due - period / 10).await;
-                match app.camera.next(p.seq).await {
+                match camera.next(p.seq).await {
                     Ok(n) => p = n,
                     Err(e) => return tracing::warn!("camera stream ended: {e}"),
                 }

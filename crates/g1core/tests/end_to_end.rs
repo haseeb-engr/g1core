@@ -20,7 +20,7 @@ async fn agent(fault: Option<source::sim::Fault>) -> (String, api::App) {
         recorder: recorder::Handle::default(),
         clients: Arc::default(),
         downloads: Default::default(),
-        camera: source::sim::camera().unwrap(),
+        cameras: source::sim::cameras().unwrap(),
         update: Default::default(),
         hands: Default::default(),
     };
@@ -282,6 +282,37 @@ async fn the_camera_gives_single_and_moving_pictures() {
 }
 
 #[tokio::test]
+async fn every_camera_can_be_chosen() {
+    let (addr, _app) = agent(None).await;
+    let get = |path: &'static str| {
+        let addr = addr.clone();
+        async move {
+            let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
+            let r = format!("GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n");
+            s.write_all(r.as_bytes()).await.unwrap();
+            let mut out = Vec::new();
+            s.read_to_end(&mut out).await.unwrap();
+            String::from_utf8_lossy(&out).into_owned()
+        }
+    };
+    let list = get("/v1/cameras").await;
+    let list: Value = serde_json::from_str(list.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        (&list[0]["id"], &list[1]["id"]),
+        (&json!("head"), &json!("usb-1-1"))
+    );
+    let ok = "HTTP/1.0 200";
+    assert!(get("/v1/camera.jpg?camera=head").await.starts_with(ok));
+    assert!(get("/v1/camera.jpg?camera=usb-1-1").await.starts_with(ok));
+    for path in [
+        "/v1/camera.jpg?camera=usb-9-9",
+        "/v1/camera.mjpeg?camera=../etc",
+    ] {
+        assert!(get(path).await.starts_with("HTTP/1.0 404"), "{path}");
+    }
+}
+
+#[tokio::test]
 async fn an_assistant_can_look_where_the_camera_is_shared() {
     let (addr, _app) = agent(None).await;
     let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look"}}"#;
@@ -297,7 +328,11 @@ async fn an_assistant_can_look_where_the_camera_is_shared() {
     let c = &r["result"]["content"];
     assert_eq!(c[0]["mimeType"], "image/jpeg");
     assert!(c[0]["data"].as_str().unwrap().starts_with("/9j/"));
-    assert!(c[1]["text"].as_str().unwrap().contains("simulation"));
+    let text = c[1]["text"].as_str().unwrap();
+    assert!(
+        text.contains("simulation") && text.contains("usb-1-1"),
+        "{text}"
+    );
 }
 
 #[tokio::test]

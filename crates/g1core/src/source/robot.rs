@@ -2,13 +2,15 @@
 // Author: Muhammad Haseeb <muhammad.haseeb@iosb-ina.fraunhofer.de>
 //! The real robot, read only.
 
-use crate::camera;
+use crate::camera::{self, Helper};
+use crate::cameras::{self, Cameras};
 use crate::contract::{
     fsm_name, Battery, Hand, HandMotor, HandMotors, Imu, Joints, Mode, Motors, Odom, Service,
     Services, Topic, JOINT_NAMES,
 };
 use crate::hands;
 use crate::store::Store;
+use crate::usb_camera::Finder;
 use anyhow::{Context, Result};
 use g1_dds::{Event, Query, Robot};
 use serde::Deserialize;
@@ -206,7 +208,57 @@ fn poll(robot: &Robot, store: &Store, machine: &Machine) {
     }
 }
 
-pub fn start(store: &Arc<Store>, iface: &str) -> Result<camera::Handle> {
+const VIDEO_HUB: &str = "/unitree/module/video_hub_pc4/videohub_pc4";
+
+/// Unitree's camera service gives the pictures. It opens a fixed device number
+/// and therefore fails as soon as another camera is plugged in. Then we start
+/// it with the right one, only while somebody is watching.
+struct HeadCamera {
+    robot: Robot,
+    helper: Helper,
+    finder: Finder,
+}
+
+fn video_hub_runs() -> bool {
+    let processes = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    processes
+        .filter_map(|p| std::fs::read(p.path().join("cmdline")).ok())
+        .any(|c| c.split(|b| *b == 0).next() == Some(VIDEO_HUB.as_bytes()))
+}
+
+impl camera::Source for HeadCamera {
+    fn fetch(&mut self) -> Result<Vec<u8>> {
+        let problem = match self.robot.picture() {
+            Ok(p) => return Ok(p),
+            Err(e) => e,
+        };
+        let finder = &self.finder;
+        self.helper.keep_running(|| {
+            if video_hub_runs() || !Path::new(VIDEO_HUB).exists() {
+                return Err(problem.into());
+            }
+            let all = finder.cameras();
+            let head = cameras::head_of(&all).context("the head camera was not found on USB")?;
+            let mut c = std::process::Command::new(VIDEO_HUB);
+            c.arg(&head.path).env(
+                "CYCLONEDDS_URI",
+                "/unitree/module/video_hub_pc4/cyclonedds.xml",
+            );
+            tracing::info!(
+                "starting Unitree's camera service with {}",
+                head.path.display()
+            );
+            Ok(c)
+        })?;
+        anyhow::bail!("the head camera is starting")
+    }
+
+    fn rest(&mut self) {
+        self.helper.stop();
+    }
+}
+
+pub fn start(store: &Arc<Store>, iface: &str) -> Result<Cameras> {
     anyhow::ensure!(
         Path::new("/sys/class/net").join(iface).exists()
             && !iface.is_empty()
@@ -273,13 +325,16 @@ pub fn start(store: &Arc<Store>, iface: &str) -> Result<camera::Handle> {
             .subscribe(topic, name, min_ms)
             .with_context(|| format!("subscribing to {name}"))?;
     }
-    let eye = robot.clone();
-    let camera = camera::Handle::start(move || Ok(eye.picture()?))?;
+    let head = camera::Handle::start(HeadCamera {
+        robot: robot.clone(),
+        helper: Helper::default(),
+        finder: Finder::default(),
+    })?;
     let store = store.clone();
     std::thread::Builder::new()
         .name("queries".into())
         .spawn(move || poll(&robot, &store, &mode_machine))?;
-    Ok(camera)
+    Ok(Cameras::with_usb(head))
 }
 
 #[cfg(test)]
